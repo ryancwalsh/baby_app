@@ -1,7 +1,7 @@
 'use server';
 
 import { requireLogin } from '@/auth/login';
-import { deleteLullaby, getLullabyName, listLullabyFiles, renameLullaby } from '@/storage/lullabies';
+import { deleteLullaby, getLullabyName, isStoringLullabiesOnDisk, listLullabyFiles, renameLullaby } from '@/storage/lullabies';
 import { applyLullabyOrder, getLullabyOrder, renameInLullabyOrder, saveLullabyOrder } from '@/storage/lullaby-order';
 
 const API_PATH = '/api/lullabies';
@@ -11,6 +11,15 @@ export type Lullaby = {
   name: string;
   url: string;
 };
+
+/**
+ * Tells the recorder whether to post a recording straight to this app (the laptop) or to upload it to Blob first (the cloud).
+ */
+export async function isStoringLullabiesOnDiskAction(secretHash: string): Promise<boolean> {
+  await requireLogin(secretHash);
+
+  return isStoringLullabiesOnDisk();
+}
 
 /**
  * Read at request time rather than baked in at build, so a new recording or a

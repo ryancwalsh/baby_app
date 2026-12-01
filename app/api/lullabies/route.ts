@@ -4,7 +4,7 @@ import { type NextRequest } from 'next/server';
 
 import { attemptLogin } from '@/auth/login';
 import { getEnvironment } from '@/constants/environment';
-import { saveRecording } from '@/storage/lullabies';
+import { isStoringLullabiesOnDisk, saveRecording, saveRecordingBytes } from '@/storage/lullabies';
 import { UPLOADS_PREFIX } from '@/storage/lullaby-uploads';
 
 export const runtime = 'nodejs';
@@ -21,7 +21,9 @@ export const maxDuration = 300;
 const MAXIMUM_RECORDING_BYTES = 104_857_600;
 
 /**
- * Two requests come here, both with the login hash as a query parameter. The phone first asks for a token to upload a recording straight to Blob, which only a logged-in phone is given; a Vercel function refuses request bodies over 4.5 MB, so the recording cannot come through here. Then, with `?convert=`, it asks for the upload to be turned into a lullaby.
+ * On the laptop (`isStoringLullabiesOnDisk`), the phone instead posts the recording itself, with `?recording=direct`, and it is converted and saved in one step.
+ *
+ * Otherwise, two requests come here, both with the login hash as a query parameter. The phone first asks for a token to upload a recording straight to Blob, which only a logged-in phone is given; a Vercel function refuses request bodies over 4.5 MB, so the recording cannot come through here. Then, with `?convert=`, it asks for the upload to be turned into a lullaby.
  */
 export async function POST(request: NextRequest) {
   const attempt = await attemptLogin(request.nextUrl.searchParams.get('secretHash') ?? '');
@@ -31,8 +33,18 @@ export async function POST(request: NextRequest) {
   }
 
   const uploadPathname = request.nextUrl.searchParams.get('convert');
+  const isDirectRecording = request.nextUrl.searchParams.get('recording') === 'direct';
 
   try {
+    if (isDirectRecording && isStoringLullabiesOnDisk()) {
+      const recording = Buffer.from(await request.arrayBuffer());
+      if (recording.length > MAXIMUM_RECORDING_BYTES) {
+        return new Response('That recording is too long.', { status: StatusCodes.REQUEST_TOO_LONG });
+      }
+
+      return Response.json({ fileName: await saveRecordingBytes(recording) });
+    }
+
     if (uploadPathname !== null) {
       return Response.json({ fileName: await saveRecording(uploadPathname) });
     }

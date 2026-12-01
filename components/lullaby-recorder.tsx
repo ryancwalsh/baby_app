@@ -4,6 +4,7 @@ import { upload as uploadToBlob } from '@vercel/blob/client';
 import { LoaderIcon, MicIcon, SquareIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { isStoringLullabiesOnDiskAction } from '@/app/actions/lullaby';
 import { UPLOADS_PREFIX } from '@/storage/lullaby-uploads';
 
 /**
@@ -19,7 +20,7 @@ function formatElapsed(seconds: number) {
 }
 
 /**
- * Records a new lullaby from the phone's microphone, uploads it straight to Blob, and asks the server to convert it, which names it for the moment it was saved.
+ * Records a new lullaby from the phone's microphone and sends it to be converted, which names it for the moment it was saved. On the laptop it is posted to the app itself; in the cloud it is uploaded straight to Blob first, and the server is then asked to convert it.
  *
  * The browser's call-audio processing is switched off: echo cancellation,
  * noise suppression and gain control are tuned for a voice on a call, and they
@@ -53,12 +54,17 @@ export function LullabyRecorder({ onSaved, secretHash }: { readonly onSaved: () 
 
     try {
       const endpoint = `/api/lullabies?secretHash=${encodeURIComponent(secretHash)}`;
-      const upload = await uploadToBlob(`${UPLOADS_PREFIX}recording`, recording, {
-        access: 'private',
-        contentType: recording.type || 'application/octet-stream',
-        handleUploadUrl: endpoint,
-      });
-      const response = await fetch(`${endpoint}&convert=${encodeURIComponent(upload.pathname)}`, { method: 'POST' });
+      let response: Response;
+      if (await isStoringLullabiesOnDiskAction(secretHash)) {
+        response = await fetch(`${endpoint}&recording=direct`, { body: recording, method: 'POST' });
+      } else {
+        const upload = await uploadToBlob(`${UPLOADS_PREFIX}recording`, recording, {
+          access: 'private',
+          contentType: recording.type || 'application/octet-stream',
+          handleUploadUrl: endpoint,
+        });
+        response = await fetch(`${endpoint}&convert=${encodeURIComponent(upload.pathname)}`, { method: 'POST' });
+      }
 
       if (!response.ok) {
         throw new Error(await response.text());

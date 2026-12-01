@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, rename as renameFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -12,9 +12,21 @@ import { UPLOADS_PREFIX } from '@/storage/lullaby-uploads';
 import { formatTimestamp, startsWithTimestamp } from '@/storage/timestamps';
 
 /**
- * The lullabies live in a private Vercel Blob store, under this prefix, so that every instance of the app sees the same ones and the laptop need not be on. Private means a blob cannot be fetched by its URL alone: they are served through `app/api/lullabies/`, behind the login.
+ * In the cloud role, the lullabies live in a private Vercel Blob store, under this prefix, so that every instance of the app sees the same ones. Private means a blob cannot be fetched by its URL alone: they are served through `app/api/lullabies/`, behind the login.
  */
 const LULLABIES_PREFIX = 'lullabies/';
+
+/**
+ * In the worker role, which is the laptop serving the whole app, the lullabies are files in this folder, so that nothing depends on Vercel.
+ */
+const LULLABIES_FOLDER = join(process.cwd(), 'lullabies');
+
+/**
+ * Whether this process keeps the lullabies on its own disk rather than in Blob. Shared with the recorder through `isStoringLullabiesOnDiskAction`, because the recorder uploads differently in each case.
+ */
+export function isStoringLullabiesOnDisk() {
+  return getEnvironment().APP_ROLE === 'worker';
+}
 
 const EXTENSION = '.mp3';
 
@@ -49,7 +61,7 @@ function compareFileNames(first: string, second: string) {
   return getLullabyName(first).localeCompare(getLullabyName(second));
 }
 
-export async function listLullabyFiles(): Promise<string[]> {
+async function listBlobFiles(): Promise<string[]> {
   const files: string[] = [];
   let cursor: string | undefined;
   do {
@@ -60,6 +72,12 @@ export async function listLullabyFiles(): Promise<string[]> {
 
     ({ cursor } = page);
   } while (cursor !== undefined);
+
+  return files;
+}
+
+export async function listLullabyFiles(): Promise<string[]> {
+  const files = isStoringLullabiesOnDisk() ? (existsSync(LULLABIES_FOLDER) ? await readdir(LULLABIES_FOLDER) : []) : await listBlobFiles();
 
   return files.filter((file) => file.toLowerCase().endsWith(EXTENSION) && !file.startsWith('.')).sort(compareFileNames);
 }
@@ -82,9 +100,14 @@ async function isLullaby(fileName: string): Promise<boolean> {
 export async function readLullaby(fileName: string): Promise<Buffer | null> {
   let contents: Buffer | null = null;
   if (basename(fileName) === fileName) {
-    const result = await get(toPathname(fileName), getBlobOptions());
-    if (result?.statusCode === 200) {
-      contents = Buffer.from(await new Response(result.stream).arrayBuffer());
+    if (isStoringLullabiesOnDisk()) {
+      const path = join(LULLABIES_FOLDER, fileName);
+      contents = existsSync(path) ? await readFile(path) : null;
+    } else {
+      const result = await get(toPathname(fileName), getBlobOptions());
+      if (result?.statusCode === 200) {
+        contents = Buffer.from(await new Response(result.stream).arrayBuffer());
+      }
     }
   }
 
@@ -127,7 +150,11 @@ export async function renameLullaby(fileName: string, newName: string): Promise<
   }
 
   if (newFileName !== fileName) {
-    await rename(toPathname(fileName), toPathname(newFileName), { ...getBlobOptions(), contentType: 'audio/mpeg' });
+    if (isStoringLullabiesOnDisk()) {
+      await renameFile(join(LULLABIES_FOLDER, fileName), join(LULLABIES_FOLDER, newFileName));
+    } else {
+      await rename(toPathname(fileName), toPathname(newFileName), { ...getBlobOptions(), contentType: 'audio/mpeg' });
+    }
   }
 
   return newFileName;
@@ -141,7 +168,11 @@ export async function deleteLullaby(fileName: string) {
     throw new Error('That lullaby is no longer there.');
   }
 
-  await del(toPathname(fileName), { token: getBlobOptions().token });
+  if (isStoringLullabiesOnDisk()) {
+    await rm(join(LULLABIES_FOLDER, fileName));
+  } else {
+    await del(toPathname(fileName), { token: getBlobOptions().token });
+  }
 }
 
 /**
@@ -176,7 +207,11 @@ function runFfmpeg(inputPath: string, outputPath: string) {
  * Stores an mp3 under its file name, refusing to overwrite one that is already there.
  */
 export async function storeLullaby(fileName: string, mp3: Buffer) {
-  await put(toPathname(fileName), mp3, { ...getBlobOptions(), addRandomSuffix: false, contentType: 'audio/mpeg' });
+  if (isStoringLullabiesOnDisk()) {
+    await writeFile(join(LULLABIES_FOLDER, fileName), mp3, { flag: 'wx' });
+  } else {
+    await put(toPathname(fileName), mp3, { ...getBlobOptions(), addRandomSuffix: false, contentType: 'audio/mpeg' });
+  }
 }
 
 /**
@@ -198,6 +233,16 @@ export async function saveRecording(uploadPathname: string): Promise<string> {
     throw new Error('The uploaded recording is not there.');
   }
 
+  const fileName = await saveRecordingBytes(Buffer.from(await new Response(upload.stream).arrayBuffer()));
+  await del(uploadPathname, { token: getBlobOptions().token });
+
+  return fileName;
+}
+
+/**
+ * Converts a recording to an mp3 and stores it. On the laptop, the phone sends the recording here directly, since there is no Vercel limit on the size of a request.
+ */
+export async function saveRecordingBytes(recording: Buffer): Promise<string> {
   const existing = await listLullabyFiles();
   const timestamp = formatTimestamp(new Date());
   let fileName = `${timestamp}${EXTENSION}`;
@@ -211,10 +256,9 @@ export async function saveRecording(uploadPathname: string): Promise<string> {
   const outputPath = join(tmpdir(), `lullaby-recording-${stamp}.mp3`);
 
   try {
-    writeFileSync(inputPath, Buffer.from(await new Response(upload.stream).arrayBuffer()));
+    writeFileSync(inputPath, recording);
     await runFfmpeg(inputPath, outputPath);
     await storeLullaby(fileName, await readFile(outputPath));
-    await del(uploadPathname, { token: getBlobOptions().token });
   } finally {
     rmSync(inputPath, { force: true });
     rmSync(outputPath, { force: true });
