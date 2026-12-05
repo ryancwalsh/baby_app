@@ -215,7 +215,7 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
               return (
                 <div
                   className={lullaby.fileName === draggingFileName ? 'bg-background rounded-lg' : ''}
-                  data-file-name={lullaby.fileName}
+                  data-drag-key={lullaby.fileName}
                   key={lullaby.url}
                   style={getRowStyle(lullaby.fileName)}
                 >
