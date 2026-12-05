@@ -26,6 +26,23 @@ function isLoopMode(value: null | string): value is LoopMode {
 }
 
 /**
+ * What plays when a track reaches its end, or null for silence. `one` never gets here, because the audio element loops the track itself and does not end.
+ */
+export function getTrackAfterEnd({ currentUrl, loopMode, lullabies }: { readonly currentUrl: null | string; readonly loopMode: LoopMode; readonly lullabies: Lullaby[] | null }) {
+  const currentIndex = lullabies?.findIndex((lullaby) => lullaby.url === currentUrl) ?? -1;
+  const nextLullaby = lullabies === null ? undefined : lullabies[(currentIndex + 1) % lullabies.length];
+
+  return loopMode === 'all' && currentIndex !== -1 && nextLullaby !== undefined ? nextLullaby.url : null;
+}
+
+/**
+ * The track a press of play would start: the one last played, or the first in the list until one has been. A track that has since been deleted no longer counts.
+ */
+export function getSelectedLullaby(lullabies: Lullaby[] | null, currentUrl: null | string) {
+  return lullabies?.find((lullaby) => lullaby.url === currentUrl) ?? lullabies?.[0];
+}
+
+/**
  * With a single lullaby, looping the list and looping the track are the same
  * thing, so `all` is stepped over.
  */
@@ -55,6 +72,10 @@ type LullabyAudio = {
    */
   reorderLullabies: (fileNames: string[]) => void;
   seek: (seconds: number) => void;
+  /**
+   * The track that is playing, or paused, or would start on a press of play. There is always one while the list has any.
+   */
+  selectedLullaby: Lullaby | undefined;
   setLullabies: (lullabies: Lullaby[]) => void;
 };
 
@@ -167,32 +188,33 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
   }
 
   function handleEnded() {
-    const currentIndex = lullabies?.findIndex((lullaby) => lullaby.url === currentUrl) ?? -1;
-    const nextLullaby = lullabies === null ? undefined : lullabies[(currentIndex + 1) % lullabies.length];
+    const nextUrl = getTrackAfterEnd({ currentUrl, loopMode, lullabies });
 
-    if (loopMode === 'all' && currentIndex !== -1 && nextLullaby !== undefined) {
-      startTrack(nextLullaby.url);
-    } else {
+    if (nextUrl === null) {
       setIsPlaying(false);
+    } else {
+      startTrack(nextUrl);
     }
   }
 
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    const shownLullabies = lullabies?.map((lullaby) => ({ ...lullaby, name: toLocalTimestampName(lullaby.name) })) ?? null;
+
+    return {
       currentUrl,
       cycleLoopMode,
       isPlaying,
       loopMode,
-      lullabies: lullabies?.map((lullaby) => ({ ...lullaby, name: toLocalTimestampName(lullaby.name) })) ?? null,
+      lullabies: shownLullabies,
       nextLoopMode,
       playTrack,
       position,
       reorderLullabies,
       seek,
+      selectedLullaby: getSelectedLullaby(shownLullabies, currentUrl),
       setLullabies,
-    }),
-    [currentUrl, cycleLoopMode, isPlaying, loopMode, lullabies, nextLoopMode, playTrack, position, reorderLullabies, seek],
-  );
+    };
+  }, [currentUrl, cycleLoopMode, isPlaying, loopMode, lullabies, nextLoopMode, playTrack, position, reorderLullabies, seek]);
 
   return (
     <LullabyAudioContext value={value}>

@@ -129,13 +129,12 @@ export function ListenAction() {
 }
 
 /**
- * Plays the first lullaby in the list, so the usual track can be started
- * without walking to the Lullabies tab. The playing itself is
+ * Plays the lullaby selected on the Lullabies tab (the last one played, or the first in the list until one has been), so the usual track can be started without walking to that tab. The playing itself is
  * `LullabyAudioProvider`'s, so this button and that tab always agree.
  */
 export function LullabyAction() {
   const { value: secretHash } = useLocalStorage(SECRET_HASH_KEY);
-  const { currentUrl, isPlaying, lullabies, playTrack, setLullabies } = useLullabyAudio();
+  const { currentUrl, isPlaying, lullabies, playTrack, selectedLullaby, setLullabies } = useLullabyAudio();
 
   /**
    * The provider only has the list once the Lullabies tab has been opened, so
@@ -157,17 +156,16 @@ export function LullabyAction() {
     }
   }, [lullabies, secretHash, setLullabies]);
 
-  const firstLullaby = lullabies?.[0];
-  const isSounding = firstLullaby !== undefined && firstLullaby.url === currentUrl && isPlaying;
+  const isSounding = selectedLullaby !== undefined && selectedLullaby.url === currentUrl && isPlaying;
 
   return (
     <button
-      aria-label={firstLullaby === undefined ? 'No lullaby to play' : `${isSounding ? 'Pause' : 'Play'} ${firstLullaby.name}`}
+      aria-label={selectedLullaby === undefined ? 'No lullaby to play' : `${isSounding ? 'Pause' : 'Play'} ${selectedLullaby.name}`}
       className={getActionClassName(isSounding)}
-      disabled={firstLullaby === undefined}
+      disabled={selectedLullaby === undefined}
       onClick={() => {
-        if (firstLullaby !== undefined) {
-          playTrack(firstLullaby.url);
+        if (selectedLullaby !== undefined) {
+          playTrack(selectedLullaby.url);
         }
       }}
       type="button"
