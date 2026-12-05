@@ -321,7 +321,7 @@ in `.env.production.local`.
   anything Node-only; the libsql client stays in `storage/database.ts`.
 - The theme, the 12/24-hour clock, the date format, the order of the Track
   tiles (dragged in Settings), the text size on the
-  tiles, on the add and edit pages, in the tracking list, and in the day calendar, where the notepad button goes, whether a
+  tiles, on the add and edit pages, in the tracking list, and in the day calendar, which view the notepad button opens (whichever was last open), whether a
   bottle is placed in the log at "touched lips" (the default) or "prepared",
   and the minutes between bottles behind the bottle tile's "Next" are per
   phone, in local storage (`components/phone-settings.tsx`), and so are the minutes after touched lips before the bottle tile offers Resume, which `TAPO_DEVICES` switches the Switches tab shows (all of them unless turned off), and any extra space under the tabs. The tabs sit above the iPhone home indicator through `env(safe-area-inset-bottom)`, which iOS reports as zero unless the viewport is `viewport-fit=cover`. The text sizes are

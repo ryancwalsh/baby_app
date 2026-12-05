@@ -1,5 +1,7 @@
 'use client';
 
+import { useCallback } from 'react';
+
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 const TRACKING_VIEW_KEY = 'baby-app-tracking-view';
@@ -18,16 +20,21 @@ export const TRACKING_VIEWS = [
 export type TrackingView = (typeof TRACKING_VIEWS)[number]['view'];
 
 /**
- * Which of the two the notepad button above the Track tab opens, per phone like the clock and date formats.
+ * Which of the two the notepad button above the Track tab opens: whichever was last open on this phone.
  */
 export function useTrackingView() {
   const { store, value } = useLocalStorage(TRACKING_VIEW_KEY);
   const trackingView = TRACKING_VIEWS.find(({ view }) => view === value) ?? TRACKING_VIEWS[0];
 
-  return {
-    setTrackingView: (next: TrackingView) => {
+  const setTrackingView = useCallback(
+    (next: TrackingView) => {
       store(next);
     },
+    [store],
+  );
+
+  return {
+    setTrackingView,
     trackingView: trackingView.view,
     trackingViewHref: trackingView.href,
   };

@@ -193,12 +193,22 @@ export function NoiseAction() {
 }
 
 /**
- * The one action that is a page rather than a switch: the log of everything tracked, as the day calendar or the tracking list, whichever this phone's settings choose. It changes nothing, so unlike the others it needs no login to show.
+ * The one action that is a page rather than a switch: the log of everything tracked, as the day calendar or the tracking list, whichever was last open on this phone. It changes nothing, so unlike the others it needs no login to show.
  */
 export function TrackingAction() {
   const pathname = usePathname();
-  const { trackingViewHref } = useTrackingView();
-  const isActive = TRACKING_VIEWS.some(({ href }) => href === pathname);
+  const { setTrackingView, trackingView, trackingViewHref } = useTrackingView();
+  const openView = TRACKING_VIEWS.find(({ href }) => href === pathname);
+  const isActive = openView !== undefined;
+
+  /**
+   * This button is in the navigation, which every page has, so it is the one place that sees each visit to either view, however it was reached.
+   */
+  useEffect(() => {
+    if (openView !== undefined && openView.view !== trackingView) {
+      setTrackingView(openView.view);
+    }
+  }, [openView, setTrackingView, trackingView]);
 
   return (
     <Link aria-label="Tracking log" className={getActionClassName(isActive)} href={trackingViewHref}>
