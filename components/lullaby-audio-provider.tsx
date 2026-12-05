@@ -9,7 +9,7 @@ const LOOP_MODE_STORAGE_KEY = 'lullaby-loop-mode';
 
 /**
  * `one` repeats the current lullaby, `all` walks the list and wraps, `off`
- * stops at the end of the track.
+ * walks the list and stops after the last track.
  */
 export type LoopMode = 'all' | 'off' | 'one';
 
@@ -26,13 +26,15 @@ function isLoopMode(value: null | string): value is LoopMode {
 }
 
 /**
- * What plays when a track reaches its end, or null for silence. `one` never gets here, because the audio element loops the track itself and does not end.
+ * What plays when a track reaches its end, or null for silence. Both `all` and `off` go on to the next track; only `all` goes from the last back to the first. `one` never gets here, because the audio element loops the track itself and does not end.
  */
 export function getTrackAfterEnd({ currentUrl, loopMode, lullabies }: { readonly currentUrl: null | string; readonly loopMode: LoopMode; readonly lullabies: Lullaby[] | null }) {
   const currentIndex = lullabies?.findIndex((lullaby) => lullaby.url === currentUrl) ?? -1;
+  const isLast = lullabies !== null && currentIndex === lullabies.length - 1;
   const nextLullaby = lullabies === null ? undefined : lullabies[(currentIndex + 1) % lullabies.length];
+  const isWrapAllowed = loopMode === 'all' || !isLast;
 
-  return loopMode === 'all' && currentIndex !== -1 && nextLullaby !== undefined ? nextLullaby.url : null;
+  return loopMode !== 'one' && currentIndex !== -1 && isWrapAllowed && nextLullaby !== undefined ? nextLullaby.url : null;
 }
 
 /**
@@ -147,23 +149,53 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
     }
   }, []);
 
+  /**
+   * Loads the track again where it left off and plays it. An element whose source failed (the connection dropped while it was paused, or the server restarted) stays failed, and every later `play()` on it is refused, so loading afresh is the only way back.
+   */
+  const reloadTrack = useCallback((audio: HTMLAudioElement, url: string) => {
+    const resumeAtSeconds = audio.currentTime;
+
+    audio.src = url;
+    audio.currentTime = resumeAtSeconds;
+    void audio.play();
+  }, []);
+
+  const resumeTrack = useCallback(
+    async (audio: HTMLAudioElement, url: string) => {
+      try {
+        await audio.play();
+      } catch (error) {
+        /**
+         * A refusal for want of a tap would be refused again, and an abort means a pause came first and won; anything else is a source to load afresh.
+         */
+        if (!(error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))) {
+          reloadTrack(audio, url);
+        }
+      }
+    },
+    [reloadTrack],
+  );
+
+  /**
+   * Pausing or resuming follows the element's own `paused` rather than `isPlaying`, which can say playing after a failed load left the element silent: then every tap paused something already paused and nothing ever played until another track was chosen.
+   */
   const playTrack = useCallback(
     (url: string) => {
       const audio = audioRef.current;
 
       if (audio !== null) {
-        if (url === currentUrl) {
-          if (isPlaying) {
-            audio.pause();
-          } else {
-            void audio.play();
-          }
-        } else {
+        if (url !== currentUrl) {
           startTrack(url);
+        } else if (!audio.paused && audio.error === null) {
+          audio.pause();
+        } else if (audio.error === null) {
+          void resumeTrack(audio, url);
+        } else {
+          reloadTrack(audio, url);
         }
       }
     },
-    [currentUrl, isPlaying, startTrack],
+    [currentUrl, reloadTrack, resumeTrack, startTrack],
   );
 
   const reorderLullabies = useCallback((fileNames: string[]) => {
@@ -222,6 +254,7 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
       <audio
         onDurationChange={() => updatePosition()}
         onEnded={() => handleEnded()}
+        onError={() => setIsPlaying(false)}
         onLoadedMetadata={() => updatePosition()}
         onPause={() => setIsPlaying(false)}
         onPlay={() => setIsPlaying(true)}

@@ -1,40 +1,13 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useEffect } from 'react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type Lullaby } from '@/app/actions/lullaby';
-import { LullabyAction } from '@/components/bottom-nav-actions';
-import { SECRET_HASH_KEY } from '@/components/login-guard';
-import { getSelectedLullaby, getTrackAfterEnd, type LoopMode, LullabyAudioProvider, useLullabyAudio } from '@/components/lullaby-audio-provider';
-import { fakeAudioPlayback } from '@/tests/lullabies/fake-audio';
+import { getSelectedLullaby, getTrackAfterEnd, type LoopMode, LullabyAudioProvider } from '@/components/lullaby-audio-provider';
+import { failSource, fakeAudioPlayback, finishTrack, stopWithoutTelling } from '@/tests/lullabies/fake-audio';
+import { FIRST, LULLABIES, ONLY_LULLABY, Probe, probe, SECOND, THIRD } from '@/tests/lullabies/lullaby-fixtures';
 
 vi.mock('@/app/actions/lullaby', () => ({
   getLullabiesAction: vi.fn(async () => []),
 }));
-
-const FIRST = '/api/lullabies/first.mp3';
-const SECOND = '/api/lullabies/second.mp3';
-const THIRD = '/api/lullabies/third.mp3';
-
-const ONLY_LULLABY: Lullaby = { fileName: 'first.mp3', name: 'First', url: FIRST };
-
-const LULLABIES: Lullaby[] = [ONLY_LULLABY, { fileName: 'second.mp3', name: 'Second', url: SECOND }, { fileName: 'third.mp3', name: 'Third', url: THIRD }];
-
-/**
- * The provider's state, as the latest render saw it.
- */
-let audio: ReturnType<typeof useLullabyAudio>;
-
-function Probe({ lullabies = LULLABIES }: { readonly lullabies?: Lullaby[] }) {
-  audio = useLullabyAudio();
-  const { setLullabies } = audio;
-
-  useEffect(() => {
-    setLullabies(lullabies);
-  }, [lullabies, setLullabies]);
-
-  return null;
-}
 
 function getAudioElement() {
   const element = document.querySelector('audio');
@@ -57,7 +30,7 @@ function renderProvider(loopMode: LoopMode, lullabies = LULLABIES) {
 
 function endTrack() {
   act(() => {
-    getAudioElement().dispatchEvent(new Event('ended'));
+    finishTrack(getAudioElement());
   });
 }
 
@@ -67,8 +40,9 @@ describe('getTrackAfterEnd', () => {
     expect(getTrackAfterEnd({ currentUrl: THIRD, loopMode: 'all', lullabies: LULLABIES })).toBe(FIRST);
   });
 
-  it('stops with Loop off, even with tracks left', () => {
-    expect(getTrackAfterEnd({ currentUrl: FIRST, loopMode: 'off', lullabies: LULLABIES })).toBeNull();
+  it('plays the next track with Loop off, but stops after the last', () => {
+    expect(getTrackAfterEnd({ currentUrl: FIRST, loopMode: 'off', lullabies: LULLABIES })).toBe(SECOND);
+    expect(getTrackAfterEnd({ currentUrl: SECOND, loopMode: 'off', lullabies: LULLABIES })).toBe(THIRD);
     expect(getTrackAfterEnd({ currentUrl: THIRD, loopMode: 'off', lullabies: LULLABIES })).toBeNull();
   });
 
@@ -106,126 +80,152 @@ describe('the lullaby player', () => {
 
   it('with Loop all, plays the next track when one finishes', () => {
     renderProvider('all');
-    act(() => audio.playTrack(FIRST));
+    act(() => probe.audio.playTrack(FIRST));
     endTrack();
 
-    expect(audio.currentUrl).toBe(SECOND);
+    expect(probe.audio.currentUrl).toBe(SECOND);
     expect(getAudioElement().src).toContain('second.mp3');
-    expect(audio.isPlaying).toBe(true);
+    expect(probe.audio.isPlaying).toBe(true);
   });
 
   it('with Loop all, plays the first track when the last one finishes', () => {
     renderProvider('all');
-    act(() => audio.playTrack(THIRD));
+    act(() => probe.audio.playTrack(THIRD));
     endTrack();
 
-    expect(audio.currentUrl).toBe(FIRST);
+    expect(probe.audio.currentUrl).toBe(FIRST);
     expect(getAudioElement().src).toContain('first.mp3');
-    expect(audio.isPlaying).toBe(true);
+    expect(probe.audio.isPlaying).toBe(true);
   });
 
   it('with Loop all, plays in the order the list was dragged into', () => {
     renderProvider('all');
-    act(() => audio.reorderLullabies(['third.mp3', 'first.mp3', 'second.mp3']));
-    act(() => audio.playTrack(THIRD));
+    act(() => probe.audio.reorderLullabies(['third.mp3', 'first.mp3', 'second.mp3']));
+    act(() => probe.audio.playTrack(THIRD));
     endTrack();
 
-    expect(audio.currentUrl).toBe(FIRST);
+    expect(probe.audio.currentUrl).toBe(FIRST);
   });
 
   it('with Loop 1, has the audio element repeat the track itself, so it never ends', () => {
     renderProvider('one');
-    act(() => audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
 
     expect(getAudioElement().loop).toBe(true);
   });
 
-  it('with Loop off, stops when the track finishes and keeps it selected', () => {
+  it('with Loop off, plays the next track when one finishes', () => {
     renderProvider('off');
-    act(() => audio.playTrack(FIRST));
+    act(() => probe.audio.playTrack(FIRST));
 
     expect(getAudioElement().loop).toBe(false);
 
     endTrack();
 
-    expect(audio.isPlaying).toBe(false);
-    expect(audio.currentUrl).toBe(FIRST);
-    expect(audio.selectedLullaby?.url).toBe(FIRST);
+    expect(probe.audio.currentUrl).toBe(SECOND);
+    expect(probe.audio.isPlaying).toBe(true);
+  });
+
+  it('with Loop off, stops when the last track finishes and keeps it selected', () => {
+    renderProvider('off');
+    act(() => probe.audio.playTrack(THIRD));
+    endTrack();
+
+    expect(probe.audio.isPlaying).toBe(false);
+    expect(probe.audio.currentUrl).toBe(THIRD);
+    expect(probe.audio.selectedLullaby?.url).toBe(THIRD);
+  });
+
+  it('plays a track that stopped without saying so, rather than pausing it again', () => {
+    renderProvider('off');
+    act(() => probe.audio.playTrack(SECOND));
+    stopWithoutTelling(getAudioElement());
+
+    expect(probe.audio.isPlaying).toBe(true);
+
+    act(() => probe.audio.playTrack(SECOND));
+
+    expect(getAudioElement().paused).toBe(false);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+  });
+
+  it('loads a track afresh when its source failed, instead of leaving it silent', () => {
+    renderProvider('off');
+    act(() => probe.audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
+
+    const element = getAudioElement();
+    const setSource = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set');
+
+    failSource(element);
+    act(() => probe.audio.playTrack(SECOND));
+
+    expect(setSource).toHaveBeenCalledWith(SECOND);
+    expect(element.paused).toBe(false);
+  });
+
+  it('loads a track afresh when resuming it is refused for anything but a missing tap', async () => {
+    renderProvider('off');
+    act(() => probe.audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
+
+    const setSource = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set');
+
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException('The source is gone.', 'NotSupportedError'));
+    await act(async () => probe.audio.playTrack(SECOND));
+
+    expect(setSource).toHaveBeenCalledWith(SECOND);
+  });
+
+  it('does not reload a track whose resume lost to a pause', async () => {
+    renderProvider('off');
+    act(() => probe.audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
+
+    const setSource = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set');
+
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException('Interrupted by pause.', 'AbortError'));
+    await act(async () => probe.audio.playTrack(SECOND));
+
+    expect(setSource).not.toHaveBeenCalled();
   });
 
   it('turns the element loop off when switching away from Loop 1', () => {
     renderProvider('one');
-    act(() => audio.cycleLoopMode());
+    act(() => probe.audio.cycleLoopMode());
 
-    expect(audio.loopMode).toBe('all');
+    expect(probe.audio.loopMode).toBe('all');
     expect(getAudioElement().loop).toBe(false);
   });
 
   it('cycles Loop 1, Loop all, Loop off, and remembers the choice', () => {
     renderProvider('one');
 
-    act(() => audio.cycleLoopMode());
-    expect(audio.loopMode).toBe('all');
-    act(() => audio.cycleLoopMode());
-    expect(audio.loopMode).toBe('off');
-    act(() => audio.cycleLoopMode());
-    expect(audio.loopMode).toBe('one');
+    act(() => probe.audio.cycleLoopMode());
+    expect(probe.audio.loopMode).toBe('all');
+    act(() => probe.audio.cycleLoopMode());
+    expect(probe.audio.loopMode).toBe('off');
+    act(() => probe.audio.cycleLoopMode());
+    expect(probe.audio.loopMode).toBe('one');
     expect(window.localStorage.getItem('lullaby-loop-mode')).toBe('one');
   });
 
   it('skips Loop all when there is only one lullaby', () => {
     renderProvider('one', [ONLY_LULLABY]);
 
-    act(() => audio.cycleLoopMode());
-    expect(audio.loopMode).toBe('off');
+    act(() => probe.audio.cycleLoopMode());
+    expect(probe.audio.loopMode).toBe('off');
   });
 
   it('selects the first track before anything has played, and the paused track after', () => {
     renderProvider('off');
 
-    expect(audio.selectedLullaby?.url).toBe(FIRST);
+    expect(probe.audio.selectedLullaby?.url).toBe(FIRST);
 
-    act(() => audio.playTrack(SECOND));
-    act(() => audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
+    act(() => probe.audio.playTrack(SECOND));
 
-    expect(audio.isPlaying).toBe(false);
-    expect(audio.selectedLullaby?.url).toBe(SECOND);
-  });
-});
-
-describe('the lullaby button in the navigation', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    window.localStorage.setItem(SECRET_HASH_KEY, 'hash');
-    fakeAudioPlayback();
-  });
-
-  afterEach(cleanup);
-
-  function renderButton() {
-    render(
-      <LullabyAudioProvider>
-        <Probe />
-        <LullabyAction />
-      </LullabyAudioProvider>,
-    );
-  }
-
-  it('plays the first lullaby when none has been played', () => {
-    renderButton();
-    fireEvent.click(screen.getByRole('button', { name: 'Play First' }));
-
-    expect(audio.currentUrl).toBe(FIRST);
-    expect(audio.isPlaying).toBe(true);
-  });
-
-  it('plays the selected lullaby again after it was paused, rather than the first', () => {
-    renderButton();
-    act(() => audio.playTrack(SECOND));
-    fireEvent.click(screen.getByRole('button', { name: 'Pause Second' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Play Second' }));
-
-    expect(audio.currentUrl).toBe(SECOND);
-    expect(audio.isPlaying).toBe(true);
+    expect(probe.audio.isPlaying).toBe(false);
+    expect(probe.audio.selectedLullaby?.url).toBe(SECOND);
   });
 });
