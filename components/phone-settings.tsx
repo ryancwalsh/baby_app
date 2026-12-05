@@ -201,7 +201,7 @@ export function PhoneSettings({ secretHash }: { readonly secretHash: string }) {
       </label>
 
       <label className="flex flex-col gap-2 text-sm">
-        <span className="text-muted">Minutes after touched lips before offering Resume on this phone</span>
+        <span className="text-muted">Minutes after touched lips (or prepared, without touched lips) before offering Resume on this phone</span>
         <input
           className="border-foreground/15 bg-background w-28 rounded-lg border px-3 py-2 text-base tabular-nums"
           defaultValue={bottleResumeDelayMinutes}

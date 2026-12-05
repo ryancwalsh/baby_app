@@ -245,5 +245,8 @@ export async function endSleepNow() {
  * The one-tap resume on the bottle tile. Overwrites any earlier value, since what matters is the latest time the bottle was taken up again.
  */
 export async function resumeBottleNow(id: number) {
-  await query('UPDATE bottles SET resumed_at = ? WHERE id = ?', [new Date().toISOString(), id]);
+  /**
+   * A bottle resumed without a touched lips time is taken to have touched lips when it was prepared, since a resumed time needs one to follow.
+   */
+  await query('UPDATE bottles SET resumed_at = ?, touched_lips_at = COALESCE(touched_lips_at, prepared_at) WHERE id = ?', [new Date().toISOString(), id]);
 }

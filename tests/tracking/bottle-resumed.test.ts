@@ -74,4 +74,15 @@ describe('a resumed bottle', () => {
     expect(new Date(resumed?.resumedAt ?? 0).getTime()).toBeGreaterThanOrEqual(before);
     expect(resumed?.touchedLipsAt).toBe(TOUCHED_LIPS_AT);
   });
+
+  it('fills in touched lips with the prepared time when resuming a bottle without one', async () => {
+    const bottle = await saveFirstBottle({ ...INPUT, touchedLipsAt: null });
+
+    await resumeBottleNow(bottle.id);
+
+    const resumed = await getBottle(bottle.id);
+
+    expect(resumed?.touchedLipsAt).toBe(INPUT.preparedAt);
+    expect(resumed?.resumedAt).not.toBeNull();
+  });
 });

@@ -43,7 +43,11 @@ export function BottleTile({
           (amount) => amount !== '',
         );
   const nextBottleTime = bottle === null ? null : getBottleTime(bottle, bottleTimeBasis) + bottleIntervalMinutes * MILLISECONDS_PER_MINUTE;
-  const canResume = bottle !== null && bottle.touchedLipsAt !== null && now - new Date(bottle.touchedLipsAt).getTime() > bottleResumeDelayMinutes * MILLISECONDS_PER_MINUTE;
+  /**
+   * Counted from touched lips, or from prepared when touched lips was never filled in; resuming such a bottle fills it in with the prepared time.
+   */
+  const resumeDelayStart = bottle === null ? null : (bottle.touchedLipsAt ?? bottle.preparedAt);
+  const canResume = resumeDelayStart !== null && now - new Date(resumeDelayStart).getTime() > bottleResumeDelayMinutes * MILLISECONDS_PER_MINUTE;
 
   function resume(id: number) {
     startTransition(async () => {

@@ -73,8 +73,20 @@ describe('the bottle tile', () => {
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   });
 
-  it('has no Resume button without a touched lips time', async () => {
-    await renderTile(makeBottle({ touchedLipsAt: null }));
+  it('without a touched lips time, has no Resume button until prepared is older than the delay', async () => {
+    await renderTile(makeBottle({ preparedAt: minutesAgo(29), touchedLipsAt: null }));
+
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
+  it('without a touched lips time, has a Resume button once prepared is older than the delay', async () => {
+    await renderTile(makeBottle({ preparedAt: minutesAgo(31), touchedLipsAt: null }));
+
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
+
+  it('counts from touched lips rather than prepared when both are there', async () => {
+    await renderTile(makeBottle({ preparedAt: minutesAgo(120), touchedLipsAt: minutesAgo(10) }));
 
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   });
