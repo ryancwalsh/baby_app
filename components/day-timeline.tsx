@@ -183,6 +183,14 @@ export function DayTimeline({
           <span className="text-faint absolute -top-2.5 left-0 w-14 text-sm tabular-nums">{formatHour(time, is24Hour)}</span>
         </div>
       ))}
+      {/* Now, on today's timeline only: a thin dashed amber line across every lane, above the marks so it is never hidden, and ignoring taps so the marks under it still open. */}
+      {now >= dayStart && now < dayEnd && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-accent/70"
+          style={{ top: ((now - dayStart) / (dayEnd - dayStart)) * TIMELINE_HEIGHT_PIXELS }}
+        />
+      )}
       {/* Each kind has its own lane, so a bottle given during a sleep, or a diaper changed at the same time as a bottle, never covers the other. */}
       <div className="w-15 shrink-0" />
       <Lane className="flex-1" linkClassName={`border ${TILE_COLORS.sleep.border} ${TILE_COLORS.sleep.surface} ${TILE_COLORS.sleep.label}`} marks={timeline.sleeps} />
