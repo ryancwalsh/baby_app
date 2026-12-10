@@ -14,6 +14,11 @@ const CARD_CLASS_NAME = 'border-foreground/15 bg-foreground/2 dark:bg-black roun
 
 const ROW_CLASS_NAME = 'flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm';
 
+/**
+ * An album on Tidal, offered under the playlist for when something other than a lullaby is wanted.
+ */
+const PSY_TRANCE_URL = 'https://tidal.com/album/23824360/u';
+
 const LOOP_MODES: Record<LoopMode, { icon: typeof RepeatIcon; label: string }> = {
   all: { icon: RepeatIcon, label: 'Loop all' },
   off: { icon: RepeatOffIcon, label: 'Loop off' },
@@ -226,6 +231,10 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
           </div>
         </div>
       )}
+
+      <a className="text-accent self-start text-sm underline" href={PSY_TRANCE_URL} rel="noopener noreferrer" target="_blank">
+        Psy Trance
+      </a>
     </section>
   );
 }
