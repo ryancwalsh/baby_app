@@ -23,6 +23,16 @@ const MilkdownEditor = dynamic(async () => import('@/components/milkdown-editor'
 const SAVE_DELAY_MILLISECONDS = 1_000;
 
 /**
+ * "formatted" shows the rendered markdown, and "markdown" shows its plain text, which can be edited too.
+ */
+type ViewMode = 'formatted' | 'markdown';
+
+const VIEW_MODES: Array<{ label: string; value: ViewMode }> = [
+  { label: 'Formatted', value: 'formatted' },
+  { label: 'Markdown', value: 'markdown' },
+];
+
+/**
  * - saved: what is on screen is in the database.
  * - unsaved: a save is waiting for typing to stop.
  * - saving: a save is on its way.
@@ -57,6 +67,11 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
    * Changing the key makes React create the editor again, which is the only way to put other text into it, such as a restored version.
    */
   const [editor, setEditor] = useState({ initialValue: initialNotes.content, key: 0 });
+  const [viewMode, setViewMode] = useState<ViewMode>('formatted');
+  /**
+   * The text of the plain markdown view, while it is shown.
+   */
+  const [markdownText, setMarkdownText] = useState(initialNotes.content);
 
   /**
    * Refs, not state, because the save loop below reads them after awaiting, when state from its render would be out of date.
@@ -124,7 +139,21 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
   function restore(content: string) {
     latestContent.current = content;
     setEditor((current) => ({ initialValue: content, key: current.key + 1 }));
+    setMarkdownText(content);
     save();
+  }
+
+  /**
+   * The editor only reads its text when it is created, so going back to the formatted view creates it again with what was typed in the markdown view.
+   */
+  function changeViewMode(mode: ViewMode) {
+    if (mode === 'formatted') {
+      setEditor((current) => ({ initialValue: latestContent.current, key: current.key + 1 }));
+    } else {
+      setMarkdownText(latestContent.current);
+    }
+
+    setViewMode(mode);
   }
 
   /**
@@ -160,7 +189,22 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
             Try again
           </button>
         )}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-3">
+          <div aria-label="View" className="border-foreground/15 flex overflow-hidden rounded-lg border" role="group">
+            {VIEW_MODES.map((mode) => (
+              <button
+                aria-pressed={viewMode === mode.value}
+                className="min-h-9 px-3 text-sm font-medium aria-pressed:bg-accent/15 aria-pressed:text-accent"
+                key={mode.value}
+                onClick={() => {
+                  changeViewMode(mode.value);
+                }}
+                type="button"
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
           <NotesHistory onRestore={restore} secretHash={secretHash} />
         </div>
       </div>
@@ -171,7 +215,20 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
         </p>
       )}
       <div className="border-foreground/10 rounded-xl border">
-        <MilkdownEditor initialValue={editor.initialValue} key={editor.key} onChange={handleChange} />
+        {viewMode === 'formatted' ? (
+          <MilkdownEditor initialValue={editor.initialValue} key={editor.key} onChange={handleChange} />
+        ) : (
+          <textarea
+            aria-label="Markdown"
+            className="block min-h-[70vh] w-full resize-y rounded-xl bg-transparent p-4 font-mono text-sm leading-relaxed outline-none"
+            onChange={(event) => {
+              setMarkdownText(event.target.value);
+              handleChange(event.target.value);
+            }}
+            spellCheck={false}
+            value={markdownText}
+          />
+        )}
       </div>
     </div>
   );
