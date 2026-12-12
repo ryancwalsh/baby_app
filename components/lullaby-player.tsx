@@ -1,11 +1,12 @@
 'use client';
 
-import { CheckIcon, GripVerticalIcon, MusicIcon, PauseIcon, PencilIcon, PlayIcon, Repeat1Icon, RepeatIcon, RepeatOffIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { CheckIcon, GripVerticalIcon, MusicIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { type Lullaby, renameLullabyAction } from '@/app/actions/lullaby';
-import { getSelectedLullaby, type LoopMode, useLullabyAudio } from '@/components/lullaby-audio-provider';
+import { getSelectedLullaby, useLullabyAudio } from '@/components/lullaby-audio-provider';
 import { LullabyDeleteConfirmation } from '@/components/lullaby-delete-confirmation';
+import { LullabyLoopButton } from '@/components/lullaby-loop-button';
 import { LullabyRecorder } from '@/components/lullaby-recorder';
 import { LullabyScrubber } from '@/components/lullaby-scrubber';
 import { useLullabyDrag } from '@/hooks/use-lullaby-drag';
@@ -18,12 +19,6 @@ const ROW_CLASS_NAME = 'flex items-center gap-3 rounded-lg border px-4 py-3 text
  * An album on Tidal, offered under the playlist for when something other than a lullaby is wanted.
  */
 const PSY_TRANCE_URL = 'https://tidal.com/album/23824360/u';
-
-const LOOP_MODES: Record<LoopMode, { icon: typeof RepeatIcon; label: string }> = {
-  all: { icon: RepeatIcon, label: 'Loop all' },
-  off: { icon: RepeatOffIcon, label: 'Loop off' },
-  one: { icon: Repeat1Icon, label: 'Loop 1' },
-};
 
 type LullabyPlayerProps = {
   readonly lullabies: Lullaby[];
@@ -115,45 +110,42 @@ function RenameForm({
  * that drives it and the state it reports back.
  */
 export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlayerProps) {
-  const { currentUrl, cycleLoopMode, isPlaying, loopMode, nextLoopMode, playTrack } = useLullabyAudio();
+  const { currentUrl, isPlaying, playTrack } = useLullabyAudio();
   const [renamingFileName, setRenamingFileName] = useState<null | string>(null);
   const [deletingFileName, setDeletingFileName] = useState<null | string>(null);
   const { draggingFileName, getHandleProps, getRowStyle, listRef, orderError } = useLullabyDrag({ lullabies, onChanged, secretHash });
   const currentLullaby = lullabies.find((lullaby) => lullaby.url === currentUrl);
   const selectedLullaby = getSelectedLullaby(lullabies, currentUrl);
 
-  const LoopIcon = LOOP_MODES[loopMode].icon;
-
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-muted flex items-center gap-2 text-lg font-semibold">
-        <MusicIcon className="size-5 opacity-60" />
-        Lullabies
-      </h2>
+      {/* Stays at the top while only the playlist scrolls underneath, painted with the page background so the list does not show through. */}
+      <div className="bg-background sticky top-0 z-10 -mx-6 flex flex-col gap-3 px-6 py-2">
+        <h2 className="text-muted flex items-center gap-2 text-lg font-semibold">
+          <MusicIcon className="size-5 opacity-60" />
+          Lullabies
+        </h2>
 
-      <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
+        <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
+
+        {lullabies.length > 0 && (
+          <div className={`${CARD_CLASS_NAME} flex flex-col gap-3`}>
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex-1 text-sm opacity-70">{selectedLullaby?.name}</span>
+              <LullabyLoopButton />
+            </div>
+
+            {currentLullaby !== undefined && <LullabyScrubber name={currentLullaby.name} />}
+
+            {orderError !== null && <p className="text-sm text-accent">{orderError}</p>}
+          </div>
+        )}
+      </div>
 
       {lullabies.length === 0 ? (
         <p className={`${CARD_CLASS_NAME} text-sm opacity-70`}>No lullabies yet. Record one, or add mp3 files to the lullabies folder.</p>
       ) : (
         <div className={`${CARD_CLASS_NAME} flex flex-col gap-3`}>
-          <div className="flex items-center justify-between gap-4">
-            <span className="flex-1 text-sm opacity-70">{selectedLullaby?.name}</span>
-            <button
-              aria-label={`${LOOP_MODES[loopMode].label}. Switch to ${LOOP_MODES[nextLoopMode].label}.`}
-              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${loopMode === 'off' ? 'border-foreground/15' : 'border-accent/60 font-semibold text-accent'}`}
-              onClick={() => cycleLoopMode()}
-              type="button"
-            >
-              <LoopIcon className="size-4" />
-              {LOOP_MODES[loopMode].label}
-            </button>
-          </div>
-
-          {currentLullaby !== undefined && <LullabyScrubber name={currentLullaby.name} />}
-
-          {orderError !== null && <p className="text-sm text-accent">{orderError}</p>}
-
           <div className="flex flex-col gap-2" ref={listRef}>
             {lullabies.map((lullaby) => {
               /**
