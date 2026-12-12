@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDaysIcon } from 'lucide-react';
+import { CalendarDaysIcon, ChartColumnIcon } from 'lucide-react';
 import Link from 'next/link';
 
 import { type TrackingLog } from '@/app/actions/tracking';
@@ -13,7 +13,7 @@ import { useDateFormat } from '@/hooks/use-date-format';
 import { useNow } from '@/hooks/use-now';
 import { useLogTextSize } from '@/hooks/use-text-size';
 import { useTrackingLog } from '@/hooks/use-tracking-log';
-import { DAY_CALENDAR_HREF } from '@/hooks/use-tracking-view';
+import { DAY_CALENDAR_HREF, TRACKING_REPORTS_HREF } from '@/hooks/use-tracking-view';
 import { toDiaperKindLabel } from '@/storage/tracking-types';
 
 type ListEvent = {
@@ -129,9 +129,14 @@ export function TrackingList({ secretHash }: { readonly secretHash: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link aria-label="Day calendar" className="text-faint self-end p-1" href={DAY_CALENDAR_HREF}>
-        <CalendarDaysIcon className="size-5" />
-      </Link>
+      <div className="flex items-center gap-1 self-end">
+        <Link aria-label="Reports" className="text-faint p-1" href={TRACKING_REPORTS_HREF}>
+          <ChartColumnIcon className="size-5" />
+        </Link>
+        <Link aria-label="Day calendar" className="text-faint p-1" href={DAY_CALENDAR_HREF}>
+          <CalendarDaysIcon className="size-5" />
+        </Link>
+      </div>
       {error !== null && <p className="text-sm text-accent">{error}</p>}
       {log !== null && days.length === 0 && <p className="text-faint text-sm">Nothing tracked yet.</p>}
       {now !== null && (

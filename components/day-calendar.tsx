@@ -1,6 +1,6 @@
 'use client';
 
-import { ListIcon } from 'lucide-react';
+import { ChartColumnIcon, ListIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -17,7 +17,7 @@ import { useDateFormat } from '@/hooks/use-date-format';
 import { useNow } from '@/hooks/use-now';
 import { useDayCalendarTextSize } from '@/hooks/use-text-size';
 import { useTrackingLog } from '@/hooks/use-tracking-log';
-import { DAY_CALENDAR_HREF, TRACKING_LIST_HREF } from '@/hooks/use-tracking-view';
+import { DAY_CALENDAR_HREF, TRACKING_LIST_HREF, TRACKING_REPORTS_HREF } from '@/hooks/use-tracking-view';
 
 const DATE_PATTERN = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
 
@@ -94,9 +94,14 @@ function DayCalendar({ date, secretHash }: { readonly date: string | undefined; 
 
         <header className="flex items-start justify-between gap-3">
           <h2 className="text-2xl font-semibold">{formatDayLabel(selectedDayStart, now, dateFormat)}</h2>
-          <Link aria-label="Tracking list" className="text-faint p-1" href={TRACKING_LIST_HREF}>
-            <ListIcon className="size-7" />
-          </Link>
+          <div className="flex items-center gap-1">
+            <Link aria-label="Reports" className="text-faint p-1" href={TRACKING_REPORTS_HREF}>
+              <ChartColumnIcon className="size-7" />
+            </Link>
+            <Link aria-label="Tracking list" className="text-faint p-1" href={TRACKING_LIST_HREF}>
+              <ListIcon className="size-7" />
+            </Link>
+          </div>
         </header>
       </div>
 

@@ -328,9 +328,15 @@ in `.env.production.local`.
   a CSS `zoom` on the whole area, so everything in it grows together. The prediction method and wake windows are
   shared, in the `settings` table.
 - The notes page at `/notes`, linked from the footer, is one shared markdown document in the same database, edited in Milkdown. It saves itself, refuses a save when someone else saved in between, and keeps earlier versions as reverse patches (`storage/notes-history.ts`).
-- The log has two views: the day calendar at `/tracking/day` (the default) and
-  the tracking list at `/tracking/list`. An entry opened from the calendar
-  carries `?from=day&date=` so its form returns to that day.
+- The log has three views: the day calendar at `/tracking/day` (the default),
+  the tracking list at `/tracking/list`, and the reports at `/tracking/reports`.
+  An entry opened from the calendar carries `?from=day&date=` so its form
+  returns to that day.
+- The reports (`components/tracking-reports.ts`) group night sleeps into
+  nights by the evening they began on (a sleep before noon belongs to the
+  evening before). Each gap between night sleeps is a waking, and it counts as
+  fed when a bottle falls in it or up to 15 minutes before it. A day or night
+  still going on is charted but left out of the averages.
 - The service worker caches CSS by URL, and `next dev` keeps the same CSS URL
   when the content changes, so a browser that has opened the dev server before
   can show stale styles. Unregister the worker in that browser rather than
