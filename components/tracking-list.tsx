@@ -165,7 +165,7 @@ export function TrackingList({ secretHash }: { readonly secretHash: string }) {
                           <span className={`font-semibold ${event.colorClassName}`}>{event.label}</span>
                           {event.details !== '' && <span className="text-foreground/70"> {event.details}</span>}
                         </span>
-                        {event.note !== '' && <span className="text-faint truncate text-sm italic">{event.note}</span>}
+                        {event.note !== '' && <span className="text-faint text-sm whitespace-pre-wrap break-words italic">{event.note}</span>}
                       </span>
                     </Link>
                   </li>
