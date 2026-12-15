@@ -13,11 +13,13 @@ export const INPUT_CLASS_NAME = 'border-foreground/15 bg-background w-full round
  * A native `datetime-local` input shows the time however the browser's locale likes, ignoring the clock and date formats chosen in settings. So the input is laid invisibly over a readout in those formats, and a tap still opens the native picker.
  */
 export function DateTimeField({
+  aside,
   isOptional = false,
   label,
   onChange,
   value,
 }: {
+  readonly aside?: ReactNode;
   readonly isOptional?: boolean;
   readonly label: string;
   readonly onChange: (value: string) => void;
@@ -29,7 +31,10 @@ export function DateTimeField({
 
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="text-muted">{label}</span>
+      <span className="flex justify-between gap-2">
+        <span className="text-muted">{label}</span>
+        {aside}
+      </span>
       <div className="flex gap-2">
         <div className="relative w-full">
           <span className={`${INPUT_CLASS_NAME} block tabular-nums ${isOptional ? 'pr-8' : ''} ${value === '' ? 'text-faint' : ''}`}>{readout}</span>

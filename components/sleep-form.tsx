@@ -6,7 +6,8 @@ import { deleteSleepAction, getSleepAction, saveSleepAction } from '@/app/action
 import { TILE_COLORS } from '@/components/tile-styles';
 import { DateTimeField, NoteField } from '@/components/tracking-fields';
 import { TrackingForm } from '@/components/tracking-form';
-import { fromDateTimeInputValue, toDateTimeInputValue } from '@/components/tracking-format';
+import { formatDuration, fromDateTimeInputValue, toDateTimeInputValue } from '@/components/tracking-format';
+import { useNow } from '@/hooks/use-now';
 
 /**
  * Leaving the end empty saves a sleep that is still going on.
@@ -16,6 +17,9 @@ export function SleepForm({ id, secretHash }: { readonly id: null | number; read
   const [endedAt, setEndedAt] = useState('');
   const [note, setNote] = useState('');
   const [isLoaded, setIsLoaded] = useState(id === null);
+  const now = useNow();
+  const endTime = endedAt === '' ? now : new Date(endedAt).getTime();
+  const isDurationShown = startedAt !== '' && endTime !== null;
 
   useEffect(() => {
     async function load(sleepId: number) {
@@ -44,7 +48,13 @@ export function SleepForm({ id, secretHash }: { readonly id: null | number; read
       title="Sleep"
     >
       <DateTimeField label="Start" onChange={setStartedAt} value={startedAt} />
-      <DateTimeField isOptional label="End" onChange={setEndedAt} value={endedAt} />
+      <DateTimeField
+        aside={isDurationShown && <span className="text-accent tabular-nums">{formatDuration(endTime - new Date(startedAt).getTime())}</span>}
+        isOptional
+        label="End"
+        onChange={setEndedAt}
+        value={endedAt}
+      />
       <NoteField onChange={setNote} value={note} />
     </TrackingForm>
   );
