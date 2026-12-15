@@ -371,6 +371,11 @@ in `.env.production.local`.
   Database backups are named in UTC the same way. Their order, dragged by
   the handle on each row, is shared by every phone in `settings.lullaby_order`
   (`storage/lullaby-order.ts`), and it is the order they play in.
+  A track hands over to the next 0.4 seconds before it ends, while it is
+  still playing, from a copy of the next file fetched into memory
+  (`hooks/use-prefetched-track.ts`). On a Pixel 6 with the screen off, a
+  track that was left to end and then load the next over the network went
+  silent (reported 2026-12-15), so keep that gap closed.
 - The thermostat page is reached by holding the Switches tab, or tapping it
   again while it is already the page on screen.
 - `yarn typecheck`, `yarn lint`, `yarn test`, `yarn prettier --write <files>`.

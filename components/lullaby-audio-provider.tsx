@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Lullaby } from '@/app/actions/lullaby';
+import { usePrefetchedTrack } from '@/hooks/use-prefetched-track';
 import { toLocalTimestampName } from '@/storage/timestamps';
 
 const LOOP_MODE_STORAGE_KEY = 'lullaby-loop-mode';
@@ -20,6 +21,11 @@ const NEXT_LOOP_MODE: Record<LoopMode, LoopMode> = {
 };
 
 const DEFAULT_LOOP_MODE: LoopMode = 'one';
+
+/**
+ * How close to its end a track hands over to the next one while it is still playing. `timeupdate` arrives about every quarter of a second, so this is the smallest margin that is always caught; the fraction of a second it trims is the silence after the last word.
+ */
+const HANDOVER_SECONDS = 0.4;
 
 function isLoopMode(value: null | string): value is LoopMode {
   return value !== null && Object.keys(NEXT_LOOP_MODE).includes(value);
@@ -111,6 +117,8 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
   const [loopMode, setLoopMode] = useState<LoopMode>(DEFAULT_LOOP_MODE);
   const [position, setPosition] = useState({ durationSeconds: 0, elapsedSeconds: 0 });
   const nextLoopMode = getNextLoopMode(loopMode, lullabies?.length ?? 0);
+  const upcomingUrl = getTrackAfterEnd({ currentUrl, loopMode, lullabies });
+  const { setSource } = usePrefetchedTrack(upcomingUrl);
 
   /**
    * The stored mode is read after mount rather than during render, because the
@@ -139,26 +147,32 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
     window.localStorage.setItem(LOOP_MODE_STORAGE_KEY, nextLoopMode);
   }, [nextLoopMode]);
 
-  const startTrack = useCallback((url: string) => {
-    const audio = audioRef.current;
+  const startTrack = useCallback(
+    (url: string) => {
+      const audio = audioRef.current;
 
-    if (audio !== null) {
-      setCurrentUrl(url);
-      audio.src = url;
-      void audio.play();
-    }
-  }, []);
+      if (audio !== null) {
+        setCurrentUrl(url);
+        setSource(audio, url);
+        void audio.play();
+      }
+    },
+    [setSource],
+  );
 
   /**
    * Loads the track again where it left off and plays it. An element whose source failed (the connection dropped while it was paused, or the server restarted) stays failed, and every later `play()` on it is refused, so loading afresh is the only way back.
    */
-  const reloadTrack = useCallback((audio: HTMLAudioElement, url: string) => {
-    const resumeAtSeconds = audio.currentTime;
+  const reloadTrack = useCallback(
+    (audio: HTMLAudioElement, url: string) => {
+      const resumeAtSeconds = audio.currentTime;
 
-    audio.src = url;
-    audio.currentTime = resumeAtSeconds;
-    void audio.play();
-  }, []);
+      setSource(audio, url);
+      audio.currentTime = resumeAtSeconds;
+      void audio.play();
+    },
+    [setSource],
+  );
 
   const resumeTrack = useCallback(
     async (audio: HTMLAudioElement, url: string) => {
@@ -220,12 +234,21 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
   }
 
   function handleEnded() {
-    const nextUrl = getTrackAfterEnd({ currentUrl, loopMode, lullabies });
-
-    if (nextUrl === null) {
+    if (upcomingUrl === null) {
       setIsPlaying(false);
     } else {
-      startTrack(nextUrl);
+      startTrack(upcomingUrl);
+    }
+  }
+
+  /**
+   * Starts the next track a moment before this one ends, while it is still playing. On a Pixel 6 with the screen off, a track that was allowed to end stayed silent: once nothing is playing, Android is free to put Chrome to sleep before the next track has loaded. Handing over while still audible, from a copy already in memory, leaves no silent gap for that to happen in. `ended` still moves on when this is missed, such as after a seek past the margin.
+   */
+  function handOverEarly() {
+    const audio = audioRef.current;
+
+    if (audio !== null && upcomingUrl !== null && !audio.paused && Number.isFinite(audio.duration) && audio.duration - audio.currentTime <= HANDOVER_SECONDS) {
+      startTrack(upcomingUrl);
     }
   }
 
@@ -258,7 +281,10 @@ export function LullabyAudioProvider({ children }: { readonly children: React.Re
         onLoadedMetadata={() => updatePosition()}
         onPause={() => setIsPlaying(false)}
         onPlay={() => setIsPlaying(true)}
-        onTimeUpdate={() => updatePosition()}
+        onTimeUpdate={() => {
+          updatePosition();
+          handOverEarly();
+        }}
         ref={audioRef}
       />
     </LullabyAudioContext>
