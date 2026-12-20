@@ -12,7 +12,7 @@ import { useNanitAudio } from '@/components/nanit-audio-provider';
 import { useNoiseAudio } from '@/components/noise-audio-provider';
 import { changeNightLight, getWorkerUrl } from '@/components/worker-client';
 import { useLocalStorage } from '@/hooks/use-local-storage';
-import { TRACKING_VIEWS, useTrackingView } from '@/hooks/use-tracking-view';
+import { DAY_CALENDAR_HREF, TRACKING_LIST_HREF, TRACKING_VIEWS, useTrackingView } from '@/hooks/use-tracking-view';
 import { reportWorkerTrouble, useWorkerStatus } from '@/hooks/use-worker-status';
 import { type NightLightState } from '@/services/nanit/night-light';
 
@@ -193,13 +193,22 @@ export function NoiseAction() {
 }
 
 /**
- * The one action that is a page rather than a switch: the log of everything tracked, as the day calendar or the tracking list, whichever was last open on this phone. It changes nothing, so unlike the others it needs no login to show.
+ * The one action that is a page rather than a switch: the log of everything tracked, as the day calendar or the tracking list, whichever was last open on this phone, or the other of the two when one is already open. It changes nothing, so unlike the others it needs no login to show.
  */
 export function TrackingAction() {
   const pathname = usePathname();
   const { setTrackingView, trackingView, trackingViewHref } = useTrackingView();
   const openView = TRACKING_VIEWS.find(({ href }) => href === pathname);
   const isActive = openView !== undefined;
+  /**
+   * From one of the two log views it goes to the other, so two taps show both; from anywhere else it goes back to whichever was last open.
+   */
+  let destinationHref: string = trackingViewHref;
+  if (pathname === DAY_CALENDAR_HREF) {
+    destinationHref = TRACKING_LIST_HREF;
+  } else if (pathname === TRACKING_LIST_HREF) {
+    destinationHref = DAY_CALENDAR_HREF;
+  }
 
   /**
    * This button is in the navigation, which every page has, so it is the one place that sees each visit to either view, however it was reached.
@@ -211,7 +220,7 @@ export function TrackingAction() {
   }, [openView, setTrackingView, trackingView]);
 
   return (
-    <Link aria-label="Tracking log" className={getActionClassName(isActive)} href={trackingViewHref}>
+    <Link aria-label="Tracking log" className={getActionClassName(isActive)} href={destinationHref}>
       <NotepadTextIcon className="size-5" />
     </Link>
   );

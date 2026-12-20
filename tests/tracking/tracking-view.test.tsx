@@ -47,6 +47,20 @@ describe('the notepad button above the Track tab', () => {
 
     navigation.pathname = DAY_CALENDAR_HREF;
     rerender(<TrackingAction />);
+    navigation.pathname = '/';
+    rerender(<TrackingAction />);
+
+    expect(getHref()).toBe(DAY_CALENDAR_HREF);
+  });
+
+  it('opens the tracking list from the day calendar, and the day calendar from the tracking list', () => {
+    navigation.pathname = DAY_CALENDAR_HREF;
+    const { rerender } = render(<TrackingAction />);
+
+    expect(getHref()).toBe(TRACKING_LIST_HREF);
+
+    navigation.pathname = TRACKING_LIST_HREF;
+    rerender(<TrackingAction />);
 
     expect(getHref()).toBe(DAY_CALENDAR_HREF);
   });
