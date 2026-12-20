@@ -9,6 +9,7 @@ import { LullabyDeleteConfirmation } from '@/components/lullaby-delete-confirmat
 import { LullabyLoopButton } from '@/components/lullaby-loop-button';
 import { LullabyRecorder } from '@/components/lullaby-recorder';
 import { LullabyScrubber } from '@/components/lullaby-scrubber';
+import { LullabySkipButtons } from '@/components/lullaby-skip-buttons';
 import { useLullabyDrag } from '@/hooks/use-lullaby-drag';
 
 const CARD_CLASS_NAME = 'border-foreground/15 bg-foreground/2 dark:bg-black rounded-2xl border px-5 py-4';
@@ -126,13 +127,14 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
           Lullabies
         </h2>
 
-        <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
-
         {lullabies.length > 0 && (
           <div className={`${CARD_CLASS_NAME} flex flex-col gap-3`}>
             <div className="flex items-center justify-between gap-4">
               <span className="flex-1 text-sm opacity-70">{selectedLullaby?.name}</span>
-              <LullabyLoopButton />
+              <div className="flex items-center gap-2">
+                <LullabySkipButtons lullabies={lullabies} />
+                <LullabyLoopButton />
+              </div>
             </div>
 
             {currentLullaby !== undefined && <LullabyScrubber name={currentLullaby.name} />}
@@ -227,6 +229,8 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
       <a className="text-accent self-start text-sm underline" href={PSY_TRANCE_URL} rel="noopener noreferrer" target="_blank">
         Psy Trance
       </a>
+
+      <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
     </section>
   );
 }
