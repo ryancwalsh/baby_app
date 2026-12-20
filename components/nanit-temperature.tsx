@@ -17,6 +17,15 @@ import { reportWorkerTrouble, useWorkerStatus } from '@/hooks/use-worker-status'
 const FRESH_MILLISECONDS = 15 * 60 * 1_000;
 const TICK_MILLISECONDS = 1_000;
 
+/**
+ * `inherit` takes its size from whatever it sits in, as on the stopwatch's blacked out screen.
+ */
+const SIZE_CLASS_NAMES = {
+  inherit: { icon: 'size-[1em]', lastKnown: 'text-[0.4em]', reading: '' },
+  large: { icon: 'size-20', lastKnown: 'text-3xl', reading: 'text-8xl opacity-70' },
+  small: { icon: 'size-6', lastKnown: 'text-base', reading: 'text-2xl opacity-70' },
+} as const;
+
 function toFahrenheit(celsius: number) {
   return (celsius * 9) / 5 + 32;
 }
@@ -45,7 +54,7 @@ function ThermometerOffIcon({ className }: { readonly className?: string }) {
  *
  * Opening the stream only reads — see app/api/temperature/stream/route.ts.
  */
-export function NanitTemperature({ isLarge = false, secretHash }: { readonly isLarge?: boolean; readonly secretHash: string }) {
+export function NanitTemperature({ secretHash, size = 'small' }: { readonly secretHash: string; readonly size?: keyof typeof SIZE_CLASS_NAMES }) {
   /**
    * When the reading was taken, by this phone's clock.
    */
@@ -106,17 +115,18 @@ export function NanitTemperature({ isLarge = false, secretHash }: { readonly isL
     };
   }, []);
 
+  const sizeClassNames = SIZE_CLASS_NAMES[size];
   const freshReading = isConnected && reading !== null && now - reading.measuredAt <= FRESH_MILLISECONDS ? reading : null;
 
   return (
-    <div className={`flex shrink-0 items-center tabular-nums opacity-70 ${isLarge ? 'text-8xl' : 'text-2xl'}`}>
+    <div className={`flex shrink-0 items-center tabular-nums ${sizeClassNames.reading}`}>
       {freshReading === null && isOffline && lastKnown !== null ? (
-        <span aria-label="Last known nursery temperature" className={`opacity-50 ${isLarge ? 'text-3xl' : 'text-base'}`}>
+        <span aria-label="Last known nursery temperature" className={`opacity-50 ${sizeClassNames.lastKnown}`}>
           {Math.round(toFahrenheit(lastKnown.celsius))}°F at {formatClockTime(lastKnown.measuredAt, is24Hour)}
         </span>
       ) : freshReading === null ? (
         <span aria-label="Nursery temperature unknown" role="img">
-          <ThermometerOffIcon className={isLarge ? 'size-20' : 'size-6'} />
+          <ThermometerOffIcon className={sizeClassNames.icon} />
         </span>
       ) : (
         <span aria-label="Nursery temperature">{Math.round(toFahrenheit(freshReading.celsius))}°F</span>

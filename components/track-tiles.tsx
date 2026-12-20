@@ -173,7 +173,7 @@ export function TrackTiles({ secretHash }: { readonly secretHash: string }) {
           summary={loadedSummary}
         />
       ),
-      stopwatch: <StopwatchTile key="stopwatch" now={loadedNow} />,
+      stopwatch: <StopwatchTile key="stopwatch" now={loadedNow} secretHash={secretHash} />,
     };
 
     return tiles[tile];

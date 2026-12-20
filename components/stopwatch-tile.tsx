@@ -1,8 +1,10 @@
 'use client';
 
+import { RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { NanitTemperature } from '@/components/nanit-temperature';
 import { TILE_BUTTON_CLASS_NAME, TILE_COLORS } from '@/components/tile-styles';
 import { formatClockTime, formatRunningDuration } from '@/components/tracking-format';
 import { useClockFormat } from '@/hooks/use-clock-format';
@@ -38,7 +40,7 @@ function parseStopwatch(value: null | string | undefined): Stopwatch {
 /**
  * Per phone, in local storage, and kept as the moment it started rather than a ticking count, so it keeps time while the screen is locked and survives a reload.
  */
-export function StopwatchTile({ now }: { readonly now: number }) {
+export function StopwatchTile({ now, secretHash }: { readonly now: number; readonly secretHash: string }) {
   const { store, value } = useLocalStorage(STOPWATCH_KEY);
   const stopwatch = parseStopwatch(value);
   const isRunning = stopwatch.startedAt !== null;
@@ -59,6 +61,10 @@ export function StopwatchTile({ now }: { readonly now: number }) {
           : { elapsedMilliseconds: stopwatch.elapsedMilliseconds + current - stopwatch.startedAt, startedAt: null },
       ),
     );
+  }
+
+  function restart() {
+    store(JSON.stringify({ elapsedMilliseconds: 0, startedAt: Date.now() }));
   }
 
   let startLabel = 'Start';
@@ -108,22 +114,31 @@ export function StopwatchTile({ now }: { readonly now: number }) {
       {isAtZero && <button aria-label="Start the stopwatch" className="absolute inset-0 rounded-2xl" onClick={startOrPause} type="button" />}
 
       {/*
-        Portaled to the body, because the tiles sit inside a CSS `zoom` for the per-phone text size, which would otherwise scale the blackout too. The time of day sits above the count, as large, so the phone also serves as a bedside clock.
+        Portaled to the body, because the tiles sit inside a CSS `zoom` for the per-phone text size, which would otherwise scale the blackout too. The crib temperature and the time of day sit above the count, as large, so the phone also serves as a bedside clock.
       */}
       {isRunning &&
         isBlackedOut &&
         createPortal(
-          <button
-            aria-label="Leave the blacked out screen"
-            className="fixed inset-0 z-50 flex cursor-default flex-col items-center justify-center gap-[5vw] bg-black text-[15vw] leading-none whitespace-nowrap text-white/70 tabular-nums"
-            onClick={() => {
-              setIsBlackedOut(false);
-            }}
-            type="button"
-          >
-            <span>{formatClockTime(now, is24Hour)}</span>
-            <span>{formattedElapsed}</span>
-          </button>,
+          <div className="fixed inset-0 z-50 bg-black">
+            <button
+              aria-label="Leave the blacked out screen"
+              className="flex size-full cursor-default flex-col items-center justify-center gap-[5vw] text-[15vw] leading-none whitespace-nowrap text-white/70 tabular-nums"
+              onClick={() => {
+                setIsBlackedOut(false);
+              }}
+              type="button"
+            >
+              <NanitTemperature secretHash={secretHash} size="inherit" />
+              <span>{formatClockTime(now, is24Hour)}</span>
+              <span>{formattedElapsed}</span>
+            </button>
+            {/*
+              Starts the count again from zero and leaves the screen blacked out, for timing the next thing without turning the light of the tile back on.
+            */}
+            <button aria-label="Restart the stopwatch from zero" className="absolute top-[env(safe-area-inset-top)] right-0 p-6 text-white/60" onClick={restart} type="button">
+              <RotateCcwIcon className="size-8" />
+            </button>
+          </div>,
           document.body,
         )}
     </div>

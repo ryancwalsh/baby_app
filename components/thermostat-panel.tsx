@@ -161,7 +161,7 @@ export function ThermostatPanel({ secretHash }: { readonly secretHash: string })
     <div className="flex h-[calc(100dvh-9rem)] flex-col">
       <Half label="Nanit">
         <div className="border-foreground/30 rounded-3xl border-2 px-8 py-3">
-          <NanitTemperature isLarge secretHash={secretHash} />
+          <NanitTemperature secretHash={secretHash} size="large" />
         </div>
         <h3 className="text-muted text-3xl">Crib range (°F)</h3>
         {settings === null ? (
