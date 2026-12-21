@@ -1,6 +1,5 @@
 'use client';
 
-import { SettingsIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
@@ -94,10 +93,6 @@ export function Footer() {
 
   return (
     <footer className="text-faint mx-auto flex w-full max-w-md flex-col gap-1 px-6 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] text-center text-xs">
-      <Link className="border-foreground/10 text-muted mb-6 flex items-center justify-center gap-3 rounded-2xl border py-4 text-lg" href="/settings">
-        <SettingsIcon className="size-6" />
-        Settings
-      </Link>
       <p>
         <Link href="/notes">Notes</Link> |{' '}
         <a href={REPOSITORY_URL} rel="noopener noreferrer" target="_blank">
