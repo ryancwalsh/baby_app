@@ -64,6 +64,22 @@
 }
 
 /**
+ * The unread messages drawer slides down from the top of the screen.
+ */
+@theme {
+  --animate-drawer-down: drawer-down 0.3s ease-out;
+
+  @keyframes drawer-down {
+    from {
+      transform: translateY(-100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+}
+
+/**
  * Tailwind's reset leaves buttons on the default arrow. Disabled ones keep it,
  * since they cannot be pressed.
  */

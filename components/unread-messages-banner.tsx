@@ -23,7 +23,7 @@ export function announceMessagesRead() {
 }
 
 /**
- * At the top of every page while the other parent has written something this person has not opened yet. Checked every 30 seconds, whenever the page changes, and whenever the app comes back to the screen.
+ * Over every page while the other parent has written something this person has not opened yet. Checked every 30 seconds, whenever the page changes, and whenever the app comes back to the screen.
  */
 export function UnreadMessagesBanner() {
   const pathname = usePathname();
@@ -71,9 +71,19 @@ export function UnreadMessagesBanner() {
 
   const isShown = unreadCount > 0 && pathname !== MESSAGES_HREF && secretHash !== null && secretHash !== undefined;
 
+  /**
+   * A drawer pulled down from the top over a dimmed page, which takes every tap until it is opened, so a message cannot be scrolled past. It sits under the full-screen modes (the clock, the stopwatch, and the webcam camera, all `z-50`), so a phone left as the camera in the nursery stays black.
+   */
   return isShown ? (
-    <Link className="border-accent/60 text-accent mx-6 mt-3 block rounded-2xl border px-5 py-3 text-center text-lg font-semibold underline" href={MESSAGES_HREF}>
-      {unreadCount} unread {unreadCount === 1 ? 'message' : 'messages'}
-    </Link>
+    <div aria-labelledby="unread-messages-title" aria-modal="true" className="fixed inset-0 z-40 touch-none bg-black/70" role="dialog">
+      <div className="animate-drawer-down border-accent/60 bg-background mx-auto w-full max-w-md rounded-b-3xl border-x border-b px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 text-center shadow-2xl">
+        <p className="text-accent text-xl font-semibold" id="unread-messages-title">
+          {unreadCount} unread {unreadCount === 1 ? 'message' : 'messages'}
+        </p>
+        <Link autoFocus className="border-accent/60 text-accent mt-4 block rounded-2xl border px-5 py-4 text-lg font-semibold" href={MESSAGES_HREF}>
+          Read {unreadCount === 1 ? 'it' : 'them'}
+        </Link>
+      </div>
+    </div>
   ) : null;
 }
