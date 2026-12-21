@@ -176,11 +176,14 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="text-muted flex flex-wrap items-center gap-3 text-sm">
-        <SaveStatusText savedAt={savedAt} status={status} />
+      {/* One line that never wraps: the status takes whatever room is left and is cut short rather than pushing the buttons onto a second line, so "Saved just now" and "Saved" leave the page where it was. */}
+      <div className="text-muted flex items-center gap-3 text-sm">
+        <span className="min-w-0 flex-1 truncate">
+          <SaveStatusText savedAt={savedAt} status={status} />
+        </span>
         {status === 'failed' && (
           <button
-            className={NOTES_BUTTON_CLASS_NAME}
+            className={`${NOTES_BUTTON_CLASS_NAME} shrink-0`}
             onClick={() => {
               save();
             }}
@@ -189,7 +192,7 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
             Try again
           </button>
         )}
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <div aria-label="View" className="border-foreground/15 flex overflow-hidden rounded-lg border" role="group">
             {VIEW_MODES.map((mode) => (
               <button
