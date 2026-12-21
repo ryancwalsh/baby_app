@@ -1,20 +1,22 @@
 'use client';
 
-import { CheckIcon, GripVerticalIcon, MusicIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { GripVerticalIcon, MusicIcon, PauseIcon, PencilIcon, PlayIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { type Lullaby, renameLullabyAction } from '@/app/actions/lullaby';
+import { type Lullaby } from '@/app/actions/lullaby';
 import { getSelectedLullaby, useLullabyAudio } from '@/components/lullaby-audio-provider';
 import { LullabyDeleteConfirmation } from '@/components/lullaby-delete-confirmation';
+import { useLullabyLock } from '@/components/lullaby-lock';
+import { LullabyLockButton } from '@/components/lullaby-lock-button';
 import { LullabyLoopButton } from '@/components/lullaby-loop-button';
+import { LullabyNext } from '@/components/lullaby-next';
 import { LullabyRecorder } from '@/components/lullaby-recorder';
+import { RenameForm, ROW_CLASS_NAME } from '@/components/lullaby-rename-form';
 import { LullabyScrubber } from '@/components/lullaby-scrubber';
 import { LullabySkipButtons } from '@/components/lullaby-skip-buttons';
 import { useLullabyDrag } from '@/hooks/use-lullaby-drag';
 
 const CARD_CLASS_NAME = 'border-foreground/15 bg-foreground/2 dark:bg-black rounded-2xl border px-5 py-4';
-
-const ROW_CLASS_NAME = 'flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm';
 
 /**
  * An album on Tidal, offered under the playlist for when something other than a lullaby is wanted.
@@ -32,86 +34,12 @@ type LullabyPlayerProps = {
 };
 
 /**
- * The pencil opens this, and it is the only place the trash can is offered, so a lullaby cannot be deleted by a stray tap on the list.
- */
-function RenameForm({
-  lullaby,
-  onChanged,
-  onDelete,
-  onDone,
-  secretHash,
-}: Omit<LullabyPlayerProps, 'lullabies'> & { readonly lullaby: Lullaby; readonly onDelete: () => void; readonly onDone: () => void }) {
-  const [draft, setDraft] = useState(lullaby.name);
-  const [error, setError] = useState<null | string>(null);
-  const [isSaving, setIsSaving] = useState(false);
-
-  async function save() {
-    if (draft.trim() === lullaby.name) {
-      onDone();
-
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const result = await renameLullabyAction(secretHash, lullaby.fileName, draft);
-
-      if (result.error === null) {
-        await onChanged();
-        onDone();
-      } else {
-        setError(result.error);
-      }
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Could not rename the lullaby.');
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <div className={`${ROW_CLASS_NAME} border-foreground/15`}>
-        <input
-          aria-label={`New name for ${lullaby.name}`}
-          autoFocus
-          className="min-w-0 flex-1 bg-transparent outline-none"
-          disabled={isSaving}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              onDone();
-            }
-          }}
-          value={draft}
-        />
-        <button aria-label="Save the name" className="shrink-0 opacity-70" disabled={isSaving} type="submit">
-          <CheckIcon className="size-4" />
-        </button>
-        <button aria-label="Cancel renaming" className="shrink-0 opacity-70" disabled={isSaving} onClick={() => onDone()} type="button">
-          <XIcon className="size-4" />
-        </button>
-        <button aria-label={`Delete ${lullaby.name}`} className="shrink-0 opacity-70" disabled={isSaving} onClick={() => onDelete()} type="button">
-          <Trash2Icon className="size-4" />
-        </button>
-      </div>
-      {error !== null && <p className="text-sm text-accent">{error}</p>}
-    </form>
-  );
-}
-
-/**
  * The playing is `LullabyAudioProvider`'s, above the router; this is the list
  * that drives it and the state it reports back.
  */
 export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlayerProps) {
   const { currentUrl, isPlaying, playTrack } = useLullabyAudio();
+  const isLocked = useLullabyLock();
   const [renamingFileName, setRenamingFileName] = useState<null | string>(null);
   const [deletingFileName, setDeletingFileName] = useState<null | string>(null);
   const { draggingFileName, getHandleProps, getRowStyle, listRef, orderError } = useLullabyDrag({ lullabies, onChanged, secretHash });
@@ -122,10 +50,13 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
     <section className="flex flex-col gap-3">
       {/* Stays at the top while only the playlist scrolls underneath, painted with the page background so the list does not show through. */}
       <div className="bg-background sticky top-0 z-10 -mx-6 flex flex-col gap-3 px-6 py-2">
-        <h2 className="text-muted flex items-center gap-2 text-lg font-semibold">
-          <MusicIcon className="size-5 opacity-60" />
-          Lullabies
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-muted flex items-center gap-2 text-lg font-semibold">
+            <MusicIcon className="size-5 opacity-60" />
+            Lullabies
+          </h2>
+          <LullabyLockButton />
+        </div>
 
         {lullabies.length > 0 && (
           <div className={`${CARD_CLASS_NAME} flex flex-col gap-3`}>
@@ -144,7 +75,9 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
         )}
       </div>
 
-      {lullabies.length === 0 ? (
+      {isLocked && lullabies.length > 0 && <LullabyNext className={CARD_CLASS_NAME} lullabies={lullabies} />}
+
+      {isLocked ? null : lullabies.length === 0 ? (
         <p className={`${CARD_CLASS_NAME} text-sm opacity-70`}>No lullabies yet. Record one, or add mp3 files to the lullabies folder.</p>
       ) : (
         <div className={`${CARD_CLASS_NAME} flex flex-col gap-3`}>
@@ -226,11 +159,15 @@ export function LullabyPlayer({ lullabies, onChanged, secretHash }: LullabyPlaye
         </div>
       )}
 
-      <a className="text-accent self-start text-sm underline" href={PSY_TRANCE_URL} rel="noopener noreferrer" target="_blank">
-        Psy Trance
-      </a>
+      {!isLocked && (
+        <>
+          <a className="text-accent self-start text-sm underline" href={PSY_TRANCE_URL} rel="noopener noreferrer" target="_blank">
+            Psy Trance
+          </a>
 
-      <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
+          <LullabyRecorder onSaved={onChanged} secretHash={secretHash} />
+        </>
+      )}
     </section>
   );
 }
