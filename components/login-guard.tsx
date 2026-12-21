@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { logInAction } from '@/app/actions/login';
 import { LoginGate } from '@/components/login-gate';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 export const SECRET_HASH_KEY = 'baby-app-secret-hash';
@@ -25,15 +26,19 @@ let acceptedSecretHash: null | string = null;
  * The password is checked on its own, before any device is read, so that a
  * camera or plug that is merely having a bad day cannot be mistaken for a bad
  * password and log someone out of the app.
+ *
+ * The user chosen at login is checked with it, and a hash stored without one is signed out by `SignOutWithoutUser`, so a login form always follows.
  */
 export function LoginGuard({ children }: { readonly children: (secretHash: string) => React.ReactNode }) {
   const { isLoaded, store, value: secretHash } = useLocalStorage(SECRET_HASH_KEY);
+  const { isLoaded: isUserLoaded, setUser, user } = useCurrentUser();
+  const userId = user?.id ?? null;
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [error, setError] = useState<null | string>(null);
 
   const check = useCallback(
-    async (hash: string) => {
-      const attempt = await logInAction(hash);
+    async (hash: string, checkedUserId: number) => {
+      const attempt = await logInAction(hash, checkedUserId);
 
       if (attempt.isLoggedIn) {
         acceptedSecretHash = hash;
@@ -41,6 +46,7 @@ export function LoginGuard({ children }: { readonly children: (secretHash: strin
       } else if (attempt.lockedForSeconds === null) {
         acceptedSecretHash = null;
         store(null);
+        setUser(null);
         setError('That login is no longer valid.');
       } else {
         /**
@@ -49,29 +55,34 @@ export function LoginGuard({ children }: { readonly children: (secretHash: strin
         setError(`Too many attempts. Try again in ${Math.ceil(attempt.lockedForSeconds / 60)} minutes.`);
       }
     },
-    [store],
+    [setUser, store],
   );
 
   useEffect(() => {
-    if (isLoaded && secretHash !== null && secretHash !== undefined) {
+    if (isLoaded && secretHash !== null && secretHash !== undefined && userId !== null) {
       /**
        * The rule fires on `check` because it sets state, but that write happens
        * after an await, once the server has answered — this is fetching on
        * mount, not a synchronous cascade.
        */
-      check(secretHash);
+      check(secretHash, userId);
     }
-  }, [check, isLoaded, secretHash]);
+  }, [check, isLoaded, secretHash, userId]);
 
-  if (!isLoaded) {
+  if (!isLoaded || !isUserLoaded) {
     return null;
   }
 
-  if (secretHash === null || secretHash === undefined) {
+  if (secretHash === null || secretHash === undefined || user === null) {
     return (
       <div className="flex flex-col gap-3">
         {error !== null && <p className="text-sm text-accent">{error}</p>}
-        <LoginGate onUnlock={store} />
+        <LoginGate
+          onUnlock={(hash, chosenUser) => {
+            setUser(chosenUser);
+            store(hash);
+          }}
+        />
       </div>
     );
   }

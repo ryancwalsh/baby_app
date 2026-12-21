@@ -1,9 +1,9 @@
 'use client';
 
-import { LightbulbIcon, NotepadTextIcon, PauseIcon, PlayIcon, Volume2Icon, VolumeIcon } from 'lucide-react';
+import { ArrowUpIcon, HandIcon, LightbulbIcon, MessageSquareIcon, NotepadTextIcon, PauseIcon, PlayIcon, Volume2Icon, VolumeIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { getLullabiesAction } from '@/app/actions/lullaby';
 import { SECRET_HASH_KEY } from '@/components/login-guard';
@@ -223,5 +223,60 @@ export function TrackingAction() {
     <Link aria-label="Tracking log" className={getActionClassName(isActive)} href={destinationHref}>
       <NotepadTextIcon className="size-5" />
     </Link>
+  );
+}
+
+const MENU_ITEMS = [
+  { href: '/messages', icon: MessageSquareIcon, label: 'Messages' },
+  { href: '/asl', icon: HandIcon, label: 'ASL' },
+] as const;
+
+/**
+ * The button above the settings tab: an up arrow that opens a small menu of the pages that have no tab of their own. A tap anywhere else closes it.
+ */
+export function MenuAction() {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const isActive = isOpen || MENU_ITEMS.some(({ href }) => href === pathname);
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      if (containerRef.current !== null && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+
+    if (isOpen) {
+      document.addEventListener('pointerdown', onPointerDown);
+    }
+
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <button aria-expanded={isOpen} aria-haspopup="menu" aria-label="More pages" className={getActionClassName(isActive)} onClick={() => setIsOpen(!isOpen)} type="button">
+        <ArrowUpIcon className="size-5" />
+      </button>
+      {isOpen && (
+        <div className="border-foreground/15 bg-background absolute right-0 bottom-full mb-1 flex min-w-36 flex-col overflow-hidden rounded-xl border shadow-lg" role="menu">
+          {MENU_ITEMS.map(({ href, icon: Icon, label }) => (
+            <Link
+              className={`flex items-center gap-3 px-4 py-3 text-sm ${href === pathname ? 'text-accent' : 'text-muted'}`}
+              href={href}
+              key={href}
+              onClick={() => setIsOpen(false)}
+              role="menuitem"
+            >
+              <Icon className="size-4" />
+              {label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

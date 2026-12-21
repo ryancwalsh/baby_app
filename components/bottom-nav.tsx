@@ -1,17 +1,21 @@
 'use client';
 
-import { CirclePlusIcon, MusicIcon, SlidersHorizontalIcon, VideoIcon, WavesIcon } from 'lucide-react';
+import { CirclePlusIcon, MusicIcon, SettingsIcon, SlidersHorizontalIcon, VideoIcon, WavesIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type MouseEvent, useCallback, useEffect, useRef } from 'react';
 
-import { ListenAction, LullabyAction, NightLightAction, NoiseAction, TrackingAction } from '@/components/bottom-nav-actions';
+import { ListenAction, LullabyAction, MenuAction, NightLightAction, NoiseAction, TrackingAction } from '@/components/bottom-nav-actions';
 import { useLullabyAudio } from '@/components/lullaby-audio-provider';
+import { useLullabyLock } from '@/components/lullaby-lock';
 import { MONITOR_HREF, recordNavigationTap } from '@/components/navigation-tap';
 import { useNoiseAudio } from '@/components/noise-audio-provider';
+import { UnlockSlider } from '@/components/unlock-slider';
 import { unlockAlarm } from '@/components/webcam-alarm';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { useNavigationBottomSpace } from '@/hooks/use-navigation-bottom-space';
+import { useNavigationTabs } from '@/hooks/use-navigation-tabs';
 import { TRACKING_VIEWS } from '@/hooks/use-tracking-view';
 
 const SWITCHES_HREF = '/';
@@ -23,7 +27,7 @@ const TRACK_HREF = '/track';
 /**
  * The pages reached from the Track tab, which keep it lit.
  */
-const TRACK_SECTION_HREFS = [TRACK_HREF, '/track/sleep', '/track/bottle', '/track/diaper', '/settings'];
+const TRACK_SECTION_HREFS = [TRACK_HREF, '/track/sleep', '/track/bottle', '/track/diaper'];
 
 /**
  * The pages reached from the Switches tab, which keep it lit.
@@ -40,12 +44,19 @@ const LONG_PRESS_MILLISECONDS = 500;
  */
 const NOTES_HREF = '/notes';
 
+const SETTINGS_HREF = '/settings';
+
+/**
+ * The pages reached from the settings tab and the menu above it, which keep that tab lit.
+ */
+const SETTINGS_SECTION_HREFS = [SETTINGS_HREF, '/messages', '/asl'];
+
 const NAV_ITEMS = [
-  { Action: NightLightAction, href: SWITCHES_HREF, icon: SlidersHorizontalIcon, label: 'Switches' },
-  { Action: ListenAction, href: MONITOR_HREF, icon: VideoIcon, label: 'Monitor' },
-  { Action: TrackingAction, href: TRACK_HREF, icon: CirclePlusIcon, label: 'Track' },
-  { Action: LullabyAction, href: LULLABIES_HREF, icon: MusicIcon, label: 'Lullabies' },
-  { Action: NoiseAction, href: NOISE_HREF, icon: WavesIcon, label: 'Noise' },
+  { Action: NightLightAction, href: SWITCHES_HREF, icon: SlidersHorizontalIcon, label: 'Switches', tab: 'switches' },
+  { Action: ListenAction, href: MONITOR_HREF, icon: VideoIcon, label: 'Monitor', tab: 'monitor' },
+  { Action: TrackingAction, href: TRACK_HREF, icon: CirclePlusIcon, label: 'Track', tab: 'track' },
+  { Action: LullabyAction, href: LULLABIES_HREF, icon: MusicIcon, label: 'Lullabies', tab: 'lullabies' },
+  { Action: NoiseAction, href: NOISE_HREF, icon: WavesIcon, label: 'Noise', tab: 'noise' },
 ] as const;
 
 const CURRENT_PAGE_KEY = 'baby-app-current-page';
@@ -71,6 +82,13 @@ export function BottomNav() {
   const { isPlaying: isNoisePlaying } = useNoiseAudio();
   const hasRestored = useRef(false);
   const { bottomSpacePixels } = useNavigationBottomSpace();
+  const { hiddenTabs, tabOrder } = useNavigationTabs();
+  const { user } = useCurrentUser();
+  const isLocked = useLullabyLock();
+  /**
+   * In this phone's order, without the ones it hides.
+   */
+  const shownItems = tabOrder.flatMap((tab) => (hiddenTabs.includes(tab) ? [] : NAV_ITEMS.filter((item) => item.tab === tab)));
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   /**
    * Set once a hold has opened the thermostat, so that the click which follows the finger lifting does not go on to the Switches page.
@@ -129,7 +147,8 @@ export function BottomNav() {
           NAV_ITEMS.some((item) => item.href === storedHref) ||
           TRACKING_VIEWS.some(({ href }) => href === storedHref) ||
           TRACK_SECTION_HREFS.includes(storedHref ?? '') ||
-          storedHref === NOTES_HREF;
+          storedHref === NOTES_HREF ||
+          SETTINGS_SECTION_HREFS.includes(storedHref ?? '');
         const target = isKnown && storedHref !== null && storedHref !== undefined ? storedHref : DEFAULT_HREF;
 
         if (target === pathname) {
@@ -140,6 +159,8 @@ export function BottomNav() {
       }
     }
   }, [isLoaded, pathname, router, store, storedHref]);
+
+  const isSettingsCurrent = SETTINGS_SECTION_HREFS.includes(pathname);
 
   const isPlayingByHref: Record<string, boolean> = {
     [LULLABIES_HREF]: isLullabyPlaying,
@@ -154,64 +175,81 @@ export function BottomNav() {
        */
       style={{ paddingBottom: `calc(env(safe-area-inset-bottom) + ${bottomSpacePixels}px)` }}
     >
-      <div className="mx-auto flex max-w-md">
-        {NAV_ITEMS.map((item) => {
-          const { Action, icon: Icon } = item;
-          const isSwitches = item.href === SWITCHES_HREF;
-          const isCurrent =
-            pathname === item.href || (item.href === TRACK_HREF && TRACK_SECTION_HREFS.includes(pathname)) || (isSwitches && SWITCHES_SECTION_HREFS.includes(pathname));
-          const isSounding = isPlayingByHref[item.href] === true;
+      {/* Locked from the Lullabies page: the tabs give way to a slider, so a stray touch cannot leave the page or change the sound. */}
+      {isLocked ? (
+        <UnlockSlider />
+      ) : (
+        <div className="mx-auto flex max-w-md">
+          {shownItems.map((item) => {
+            const { Action, icon: Icon } = item;
+            const isSwitches = item.href === SWITCHES_HREF;
+            const isCurrent =
+              pathname === item.href || (item.href === TRACK_HREF && TRACK_SECTION_HREFS.includes(pathname)) || (isSwitches && SWITCHES_SECTION_HREFS.includes(pathname));
+            const isSounding = isPlayingByHref[item.href] === true;
 
-          return (
-            <div className="flex flex-1 flex-col items-center" key={item.href}>
-              <Action />
-              <Link
-                aria-current={isCurrent ? 'page' : undefined}
-                className={`flex flex-col items-center gap-1 self-stretch py-2 text-xs select-none [-webkit-touch-callout:none] ${isCurrent ? 'font-semibold text-accent' : 'text-faint'}`}
-                href={item.href}
-                {...(isSwitches ? switchesTabHandlers : {})}
-                /**
-                 * Recorded here rather than inferred on arrival, because this is
-                 * the only place that knows a person did it: the restore below
-                 * navigates too, and must not start the camera.
-                 */
-                onClick={(event) => {
-                  if (isSwitches && (wasLongPressRef.current || pathname === SWITCHES_HREF)) {
-                    event.preventDefault();
-
-                    if (wasLongPressRef.current) {
-                      wasLongPressRef.current = false;
-                    } else {
-                      router.push(THERMOSTAT_HREF);
-                    }
-                  }
-
-                  recordNavigationTap(item.href);
-
+            return (
+              <div className="flex flex-1 flex-col items-center" key={item.href}>
+                <Action />
+                <Link
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`flex flex-col items-center gap-1 self-stretch py-2 text-xs select-none [-webkit-touch-callout:none] ${isCurrent ? 'font-semibold text-accent' : 'text-faint'}`}
+                  href={item.href}
+                  {...(isSwitches ? switchesTabHandlers : {})}
                   /**
-                   * The same tap starts the picture, and iOS only lets the alarm
-                   * for a lost picture make sound once a tap has unlocked it.
+                   * Recorded here rather than inferred on arrival, because this is
+                   * the only place that knows a person did it: the restore below
+                   * navigates too, and must not start the camera.
                    */
-                  if (item.href === MONITOR_HREF) {
-                    unlockAlarm();
-                  }
-                }}
-              >
-                <span className="relative">
-                  <Icon className="size-5" />
-                  {/*
+                  onClick={(event) => {
+                    if (isSwitches && (wasLongPressRef.current || pathname === SWITCHES_HREF)) {
+                      event.preventDefault();
+
+                      if (wasLongPressRef.current) {
+                        wasLongPressRef.current = false;
+                      } else {
+                        router.push(THERMOSTAT_HREF);
+                      }
+                    }
+
+                    recordNavigationTap(item.href);
+
+                    /**
+                     * The same tap starts the picture, and iOS only lets the alarm
+                     * for a lost picture make sound once a tap has unlocked it.
+                     */
+                    if (item.href === MONITOR_HREF) {
+                      unlockAlarm();
+                    }
+                  }}
+                >
+                  <span className="relative">
+                    <Icon className="size-5" />
+                    {/*
                   A small amber dot, the same accent the device controls use, so
                   a tab that is still making sound says so from any other tab.
                 */}
-                  {isSounding && <span aria-hidden className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-accent" />}
-                </span>
-                {item.label}
-                {isSounding && <span className="sr-only">, playing</span>}
-              </Link>
-            </div>
-          );
-        })}
-      </div>
+                    {isSounding && <span aria-hidden className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-accent" />}
+                  </span>
+                  {item.label}
+                  {isSounding && <span className="sr-only">, playing</span>}
+                </Link>
+              </div>
+            );
+          })}
+          {/* Always shown and always last, so settings can be reached to bring back a hidden tab. */}
+          <div className="flex flex-1 flex-col items-center">
+            <MenuAction />
+            <Link
+              aria-current={isSettingsCurrent ? 'page' : undefined}
+              className={`flex flex-col items-center gap-1 self-stretch py-2 text-xs select-none ${isSettingsCurrent ? 'font-semibold text-accent' : 'text-faint'}`}
+              href={SETTINGS_HREF}
+            >
+              <SettingsIcon className="size-5" />
+              {user?.nickname ?? 'Settings'}
+            </Link>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }

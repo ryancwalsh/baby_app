@@ -198,4 +198,37 @@ export const MIGRATIONS: Migration[] = [
     name: '2026-11-28_diaper_kind',
     statements: ['ALTER TABLE diapers ADD COLUMN kind TEXT', "UPDATE diapers SET kind = 'poop'"],
   },
+  /**
+   * Who is using the app, chosen alongside the shared password at login. `role` is `parent` or `sitter`: messages go between the parents only. The nickname labels the settings tab.
+   */
+  {
+    name: '2026-12-21_users',
+    statements: [
+      `CREATE TABLE users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        nickname TEXT NOT NULL,
+        role TEXT NOT NULL
+      )`,
+      `INSERT INTO users (name, nickname, role) VALUES ('Ryan', 'Ryan', 'parent'), ('Katie', 'Katie', 'parent'), ('Babysitter', 'sitter', 'sitter')`,
+    ],
+  },
+  /**
+   * Messages between the parents. `read_at` stays null until the recipient opens the messages page.
+   */
+  {
+    name: '2026-12-21_messages',
+    statements: [
+      `CREATE TABLE messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_user_id INTEGER NOT NULL REFERENCES users (id),
+        recipient_user_id INTEGER NOT NULL REFERENCES users (id),
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        read_at TEXT
+      )`,
+      'CREATE INDEX messages_created_at ON messages (created_at)',
+      'CREATE INDEX messages_recipient_unread ON messages (recipient_user_id, read_at)',
+    ],
+  },
 ];

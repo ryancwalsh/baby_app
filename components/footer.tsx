@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { SECRET_HASH_KEY } from '@/components/login-guard';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 
 const REPOSITORY_URL = 'https://github.com/ryancwalsh/baby_app';
@@ -64,6 +65,7 @@ export function Footer() {
   const [version, setVersion] = useState<null | Version>(null);
   const [now, setNow] = useState(() => Date.now());
   const { store, value: secretHash } = useLocalStorage(SECRET_HASH_KEY);
+  const { setUser } = useCurrentUser();
 
   useEffect(() => {
     async function load() {
@@ -118,7 +120,14 @@ export function Footer() {
       )}
       {secretHash !== null && secretHash !== undefined && (
         <p className="mt-40">
-          <button className="underline" onClick={() => store(null)} type="button">
+          <button
+            className="underline"
+            onClick={() => {
+              store(null);
+              setUser(null);
+            }}
+            type="button"
+          >
             Log out
           </button>
         </p>

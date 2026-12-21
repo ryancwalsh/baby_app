@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 
 import { clearFailures, getLockout, recordFailure } from '@/auth/login-rate-limit';
 import { getEnvironment } from '@/constants/environment';
+import { getUser, type User } from '@/storage/users';
 
 /**
  * The browser hashes the password and sends only the hash, so the hash is the
@@ -77,4 +78,18 @@ export async function requireLogin(secretHash: string): Promise<void> {
   if (!attempt.isLoggedIn) {
     throw new Error(attempt.lockedForSeconds === null ? 'Not logged in.' : `Too many attempts. Try again in ${Math.ceil(attempt.lockedForSeconds / 60)} minutes.`);
   }
+}
+
+/**
+ * For actions that need to know who is asking. The user is whoever this phone chose at login; the shared password is what is actually checked.
+ */
+export async function requireUser(secretHash: string, userId: number): Promise<User> {
+  await requireLogin(secretHash);
+  const user = await getUser(userId);
+
+  if (user === null) {
+    throw new Error('Choose who you are by logging in again.');
+  }
+
+  return user;
 }

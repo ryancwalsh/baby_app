@@ -9,6 +9,8 @@ import { LullabyAudioProvider } from '@/components/lullaby-audio-provider';
 import { NanitAudioProvider } from '@/components/nanit-audio-provider';
 import { NoiseAudioProvider } from '@/components/noise-audio-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
+import { SignOutWithoutUser } from '@/components/sign-out-without-user';
+import { UnreadMessagesBanner } from '@/components/unread-messages-banner';
 import { getEnvironment } from '@/constants/environment';
 import { THEME_KEY } from '@/constants/theme';
 
@@ -83,6 +85,7 @@ export default function RootLayout({
               <div className="flex min-h-screen flex-col">
                 <div className="mx-auto w-full max-w-md">
                   <InstallBanner />
+                  <UnreadMessagesBanner />
                 </div>
                 {/*
                   At least a screen tall, so the footer always sits below the fold. The navigation after it is sticky rather than fixed: it holds to the bottom of the screen until the page is scrolled past the end of this, and then rides up with the page to show the footer.
@@ -95,6 +98,7 @@ export default function RootLayout({
           </NoiseAudioProvider>
         </LullabyAudioProvider>
         <ServiceWorkerRegister />
+        <SignOutWithoutUser />
       </body>
     </html>
   );

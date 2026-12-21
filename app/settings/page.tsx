@@ -1,6 +1,7 @@
 'use client';
 
 import { LoginGuard } from '@/components/login-guard';
+import { NavigationTabSettings } from '@/components/navigation-tab-settings';
 import { ThermostatScheduleForm } from '@/components/thermostat-schedule-form';
 import { TrackingSettingsForm } from '@/components/tracking-settings-form';
 
@@ -10,6 +11,7 @@ export default function SettingsPage() {
       <LoginGuard>
         {(secretHash) => (
           <>
+            <NavigationTabSettings />
             <ThermostatScheduleForm secretHash={secretHash} />
             <TrackingSettingsForm secretHash={secretHash} />
           </>
