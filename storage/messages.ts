@@ -5,6 +5,10 @@ export type Message = {
   body: string;
   createdAt: string;
   id: number;
+  /**
+   * When the recipient read it, or null while they have not.
+   */
+  readAt: null | string;
   senderName: string;
   senderUserId: number;
 };
@@ -20,23 +24,45 @@ async function getOtherParent(user: User): Promise<null | User> {
   return row === undefined ? null : getUser(Number(row.id));
 }
 
-/**
- * Every message between the parents, newest first.
- */
-export async function listMessages(): Promise<Message[]> {
-  const result = await query(
-    `SELECT messages.id, messages.body, messages.created_at, messages.sender_user_id, users.name AS sender_name
-    FROM messages JOIN users ON users.id = messages.sender_user_id
-    ORDER BY messages.created_at DESC, messages.id DESC`,
-  );
+const MESSAGE_COLUMNS = 'messages.id, messages.body, messages.created_at, messages.read_at, messages.sender_user_id, users.name AS sender_name';
 
-  return result.rows.map((row) => ({
+function toMessage(row: Record<string, unknown>): Message {
+  return {
     body: String(row.body),
     createdAt: String(row.created_at),
     id: Number(row.id),
+    readAt: row.read_at === null ? null : String(row.read_at),
     senderName: String(row.sender_name),
     senderUserId: Number(row.sender_user_id),
-  }));
+  };
+}
+
+/**
+ * Every message between the parents, oldest first, like a conversation.
+ */
+export async function listMessages(): Promise<Message[]> {
+  const result = await query(
+    `SELECT ${MESSAGE_COLUMNS}
+    FROM messages JOIN users ON users.id = messages.sender_user_id
+    ORDER BY messages.created_at ASC, messages.id ASC`,
+  );
+
+  return result.rows.map(toMessage);
+}
+
+/**
+ * The messages sent to this person that they have not read yet, oldest first.
+ */
+export async function listUnreadMessages(userId: number): Promise<Message[]> {
+  const result = await query(
+    `SELECT ${MESSAGE_COLUMNS}
+    FROM messages JOIN users ON users.id = messages.sender_user_id
+    WHERE messages.recipient_user_id = ? AND messages.read_at IS NULL
+    ORDER BY messages.created_at ASC, messages.id ASC`,
+    [userId],
+  );
+
+  return result.rows.map(toMessage);
 }
 
 export async function sendMessage(sender: User, body: string): Promise<{ error: null | string }> {
@@ -57,10 +83,11 @@ export async function sendMessage(sender: User, body: string): Promise<{ error: 
   return { error };
 }
 
-export async function countUnreadMessages(userId: number): Promise<number> {
-  const [row] = (await query('SELECT COUNT(*) AS count FROM messages WHERE recipient_user_id = ? AND read_at IS NULL', [userId])).rows;
-
-  return Number(row?.count ?? 0);
+/**
+ * Only a message sent to this person, so one parent cannot mark the other's messages read.
+ */
+export async function markMessageRead(userId: number, messageId: number) {
+  await query('UPDATE messages SET read_at = ? WHERE id = ? AND recipient_user_id = ? AND read_at IS NULL', [new Date().toISOString(), messageId, userId]);
 }
 
 export async function markMessagesRead(userId: number) {

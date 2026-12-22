@@ -1,7 +1,7 @@
 'use server';
 
 import { requireUser } from '@/auth/login';
-import { countUnreadMessages, listMessages, markMessagesRead, type Message, sendMessage } from '@/storage/messages';
+import { listMessages, listUnreadMessages, markMessageRead, markMessagesRead, type Message, sendMessage } from '@/storage/messages';
 
 /**
  * Server actions can be called by anyone who finds them, so each one checks the login again.
@@ -28,8 +28,14 @@ export async function sendMessageAction(secretHash: string, userId: number, body
   return sendMessage(user, body);
 }
 
-export async function countUnreadMessagesAction(secretHash: string, userId: number): Promise<number> {
+export async function listUnreadMessagesAction(secretHash: string, userId: number): Promise<Message[]> {
   const user = await requireUser(secretHash, userId);
 
-  return countUnreadMessages(user.id);
+  return listUnreadMessages(user.id);
+}
+
+export async function markMessageReadAction(secretHash: string, userId: number, messageId: number) {
+  const user = await requireUser(secretHash, userId);
+
+  await markMessageRead(user.id, messageId);
 }

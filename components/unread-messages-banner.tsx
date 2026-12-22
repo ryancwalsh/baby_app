@@ -1,17 +1,24 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { CheckIcon } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { countUnreadMessagesAction } from '@/app/actions/messages';
+import { listUnreadMessagesAction, markMessageReadAction } from '@/app/actions/messages';
 import { SECRET_HASH_KEY } from '@/components/login-guard';
+import { MessageCard } from '@/components/message-card';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useLocalStorage } from '@/hooks/use-local-storage';
+import { type Message } from '@/storage/messages';
 
 export const MESSAGES_HREF = '/messages';
 
 const POLL_MILLISECONDS = 30_000;
+
+/**
+ * How long a message marked read takes to slide away, matching `duration-300` below.
+ */
+const DISMISS_MILLISECONDS = 300;
 
 /**
  * Dispatched by the messages page once it has marked them read, so the banner goes away without waiting for its next poll.
@@ -27,18 +34,24 @@ export function announceMessagesRead() {
  */
 export function UnreadMessagesBanner() {
   const pathname = usePathname();
+  const router = useRouter();
   const { value: secretHash } = useLocalStorage(SECRET_HASH_KEY);
   const { user } = useCurrentUser();
   const userId = user?.id ?? null;
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState<Message[]>([]);
+  /**
+   * Marked read on this phone: sliding away, and then gone, even if a poll answers before the server has recorded it.
+   */
+  const [dismissingIds, setDismissingIds] = useState<number[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<number[]>([]);
 
   const refresh = useCallback(async () => {
     if (secretHash !== null && secretHash !== undefined && userId !== null) {
       try {
-        setUnreadCount(await countUnreadMessagesAction(secretHash, userId));
+        setUnreadMessages(await listUnreadMessagesAction(secretHash, userId));
       } catch {
         /**
-         * A count that cannot be fetched keeps the last one; the next poll tries again.
+         * A list that cannot be fetched keeps the last one; the next poll tries again.
          */
       }
     }
@@ -46,7 +59,7 @@ export function UnreadMessagesBanner() {
 
   useEffect(() => {
     /**
-     * The count is set after an await, once the server has answered, so this is fetching rather than a synchronous cascade.
+     * The list is set after an await, once the server has answered, so this is fetching rather than a synchronous cascade.
      */
     refresh();
   }, [pathname, refresh]);
@@ -69,20 +82,62 @@ export function UnreadMessagesBanner() {
     };
   }, [refresh]);
 
-  const isShown = unreadCount > 0 && pathname !== MESSAGES_HREF && secretHash !== null && secretHash !== undefined;
+  async function dismiss(messageId: number) {
+    if (secretHash !== null && secretHash !== undefined && userId !== null) {
+      setDismissingIds((current) => [...current, messageId]);
+      setTimeout(() => setDismissedIds((current) => [...current, messageId]), DISMISS_MILLISECONDS);
+      try {
+        await markMessageReadAction(secretHash, userId, messageId);
+      } catch {
+        /**
+         * Not recorded, so it comes back rather than being lost.
+         */
+        setDismissingIds((current) => current.filter((id) => id !== messageId));
+        setDismissedIds((current) => current.filter((id) => id !== messageId));
+      }
+    }
+  }
+
+  const shownMessages = unreadMessages.filter((message) => !dismissedIds.includes(message.id));
+  const isShown = shownMessages.length > 0 && pathname !== MESSAGES_HREF && secretHash !== null && secretHash !== undefined;
 
   /**
-   * A drawer pulled down from the top over a dimmed page, which takes every tap until it is opened, so a message cannot be scrolled past. It sits under the full-screen modes (the clock, the stopwatch, and the webcam camera, all `z-50`), so a phone left as the camera in the nursery stays black.
+   * A drawer pulled down from the top over a dimmed page, which takes every tap until each message is read, so one cannot be scrolled past. Tapping a message opens the messages page, and its check marks only that one read. It sits under the full-screen modes (the clock, the stopwatch, and the webcam camera, all `z-50`), so a phone left as the camera in the nursery stays black.
    */
   return isShown ? (
     <div aria-labelledby="unread-messages-title" aria-modal="true" className="fixed inset-0 z-40 touch-none bg-black/70" role="dialog">
-      <div className="animate-drawer-down border-accent/60 bg-background mx-auto w-full max-w-md rounded-b-3xl border-x border-b px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 text-center shadow-2xl">
-        <p className="text-accent text-xl font-semibold" id="unread-messages-title">
-          {unreadCount} unread {unreadCount === 1 ? 'message' : 'messages'}
+      <div className="animate-drawer-down border-accent/60 bg-background mx-auto flex max-h-[85dvh] w-full max-w-md flex-col rounded-b-3xl border-x border-b px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4 shadow-2xl">
+        <p className="text-accent mb-3 px-2 text-lg font-semibold" id="unread-messages-title">
+          {shownMessages.length} unread {shownMessages.length === 1 ? 'message' : 'messages'}
         </p>
-        <Link autoFocus className="border-accent/60 text-accent mt-4 block rounded-2xl border px-5 py-4 text-lg font-semibold" href={MESSAGES_HREF}>
-          Read {unreadCount === 1 ? 'it' : 'them'}
-        </Link>
+        <ol className="touch-pan-y overflow-y-auto overscroll-contain">
+          {shownMessages.map((message) => {
+            const isDismissing = dismissingIds.includes(message.id);
+
+            return (
+              <li className={`grid transition-all duration-300 ease-in ${isDismissing ? 'translate-x-full grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]'}`} key={message.id}>
+                <div className="overflow-hidden">
+                  <div className="pb-3">
+                    <MessageCard message={message} onClick={() => router.push(MESSAGES_HREF)}>
+                      <button
+                        aria-label="Mark as read"
+                        className="border-accent/60 text-accent shrink-0 self-center rounded-full border p-3"
+                        disabled={isDismissing}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          dismiss(message.id);
+                        }}
+                        type="button"
+                      >
+                        <CheckIcon className="size-5" />
+                      </button>
+                    </MessageCard>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </div>
     </div>
   ) : null;

@@ -94,6 +94,24 @@ export function BottomNav() {
    * Set once a hold has opened the thermostat, so that the click which follows the finger lifting does not go on to the Switches page.
    */
   const wasLongPressRef = useRef(false);
+  const navigationRef = useRef<HTMLElement>(null);
+
+  /**
+   * The messages page holds its writing box just above the tabs, so their height, which depends on the phone's safe area, its extra space setting, and the lock, is published as a CSS variable. Measured once on mount as well, since a ResizeObserver may not report until the next layout.
+   */
+  useEffect(() => {
+    const navigation = navigationRef.current;
+    if (navigation !== null) {
+      const publishHeight = () => document.documentElement.style.setProperty('--bottom-navigation-height', `${navigation.offsetHeight}px`);
+      publishHeight();
+      const observer = new ResizeObserver(publishHeight);
+      observer.observe(navigation);
+
+      return () => observer.disconnect();
+    }
+
+    return undefined;
+  }, []);
 
   const openThermostatFromLongPress = useCallback(() => {
     if (!wasLongPressRef.current) {
@@ -170,6 +188,7 @@ export function BottomNav() {
   return (
     <nav
       className="border-foreground/10 bg-background/95 sticky bottom-0 z-10 border-t pt-2 backdrop-blur"
+      ref={navigationRef}
       /**
        * The safe area keeps the tabs above the iPhone's home indicator, where a tap is taken as the start of the swipe home rather than reaching the page, and the extra space is a per-phone setting for when that is still not enough.
        */

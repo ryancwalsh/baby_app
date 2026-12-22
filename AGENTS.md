@@ -250,8 +250,11 @@ Logging in also means choosing a user (Ryan, Katie, or Babysitter, from the
 user is signed out (`components/sign-out-without-user.tsx`). The user is
 self-declared: the shared password is the only thing actually checked, so
 `requireUser` says who is asking, not who is proven. Messages (`/messages`,
-the `messages` table) go between the two parents only, and a banner on every
-page counts the unread ones. The settings tab is always last in the bottom
+the `messages` table) go between the two parents only. Unread ones drop down
+over every page in a drawer that takes every tap until each is checked off
+(marked read one at a time) or the messages page is opened, which marks them
+all read. The drawer sits under the `z-50` full-screen modes, so a phone left
+as the webcam camera stays black. The settings tab is always last in the bottom
 navigation, labelled with the user's nickname; the other tabs can be reordered
 and hidden per phone in Settings.
 

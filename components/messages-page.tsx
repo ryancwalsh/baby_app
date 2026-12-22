@@ -1,14 +1,12 @@
 'use client';
 
 import { SendIcon } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readMessagesAction, sendMessageAction } from '@/app/actions/messages';
-import { formatClockTime, formatDate } from '@/components/tracking-format';
+import { MessageCard } from '@/components/message-card';
 import { announceMessagesRead } from '@/components/unread-messages-banner';
-import { useClockFormat } from '@/hooks/use-clock-format';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import { useDateFormat } from '@/hooks/use-date-format';
 import { type Message } from '@/storage/messages';
 
 /**
@@ -17,30 +15,7 @@ import { type Message } from '@/storage/messages';
 const REFRESH_MILLISECONDS = 30_000;
 
 /**
- * Pinkish for Katie and bluish for Ryan, kept to a dim border so the page stays dark at night.
- */
-const BORDER_CLASS_NAME_BY_SENDER: Record<string, string> = {
-  Katie: 'border-pink-400/60',
-  Ryan: 'border-sky-400/60',
-};
-
-function MessageCard({ message }: { readonly message: Message }) {
-  const { is24Hour } = useClockFormat();
-  const { dateFormat } = useDateFormat();
-  const time = new Date(message.createdAt).getTime();
-
-  return (
-    <li className={`flex flex-col gap-1 rounded-2xl border px-5 py-3 ${BORDER_CLASS_NAME_BY_SENDER[message.senderName] ?? 'border-foreground/15'}`}>
-      <p className="text-faint text-xs">
-        {message.senderName}, {formatDate(time, dateFormat)} {formatClockTime(time, is24Hour)}
-      </p>
-      <p className="break-words whitespace-pre-wrap">{message.body}</p>
-    </li>
-  );
-}
-
-/**
- * Messages between the two parents: a box to write to the other one, and every message so far, newest first. Opening the page marks what was sent to this person as read.
+ * Messages between the two parents, oldest first like a conversation, with a box to write to the other one held at the bottom of the screen above the tabs. Opening the page marks what was sent to this person as read.
  */
 export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
   const { user } = useCurrentUser();
@@ -49,6 +24,8 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<null | string>(null);
   const [isSending, setIsSending] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const hasScrolledRef = useRef(false);
 
   const reload = useCallback(async () => {
     if (userId !== null) {
@@ -68,6 +45,16 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
     return () => clearInterval(interval);
   }, [reload]);
 
+  /**
+   * The newest message is at the bottom, so the page opens there, once, rather than jumping back down on every refresh.
+   */
+  useEffect(() => {
+    if (messages !== null && !hasScrolledRef.current) {
+      hasScrolledRef.current = true;
+      endRef.current?.scrollIntoView({ block: 'end' });
+    }
+  }, [messages]);
+
   async function send() {
     if (userId !== null) {
       setIsSending(true);
@@ -77,6 +64,7 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
         if (result.error === null) {
           setDraft('');
           await reload();
+          endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
         } else {
           setError(result.error);
         }
@@ -90,8 +78,21 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
 
   return user?.role === 'parent' ? (
     <div className="flex flex-col gap-4">
+      {messages === null ? (
+        <p className="text-muted text-sm">Loading the messages…</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {messages.map((message) => (
+            <li key={message.id}>
+              <MessageCard isOwn={message.senderUserId === user.id} message={message} />
+            </li>
+          ))}
+          {messages.length === 0 && <p className="text-muted text-sm">No messages yet.</p>}
+        </ol>
+      )}
+      {/* Held just above the tabs, whose height the bottom navigation publishes as a CSS variable. */}
       <form
-        className="flex flex-col gap-2"
+        className="bg-background sticky bottom-(--bottom-navigation-height,0px) flex flex-col gap-2 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           send();
@@ -99,7 +100,7 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
       >
         <textarea
           aria-label={`Message to ${user.name === 'Ryan' ? 'Katie' : 'Ryan'}`}
-          className="border-foreground/15 bg-foreground/2 min-h-24 rounded-2xl border px-5 py-4 dark:bg-black"
+          className="border-foreground/15 bg-foreground/2 min-h-20 rounded-2xl border px-5 py-4 dark:bg-black"
           disabled={isSending}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={`Write to ${user.name === 'Ryan' ? 'Katie' : 'Ryan'}…`}
@@ -115,16 +116,7 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
           {isSending ? 'Sending…' : 'Send'}
         </button>
       </form>
-      {messages === null ? (
-        <p className="text-muted text-sm">Loading the messages…</p>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {messages.map((message) => (
-            <MessageCard key={message.id} message={message} />
-          ))}
-          {messages.length === 0 && <p className="text-muted text-sm">No messages yet.</p>}
-        </ol>
-      )}
+      <div className="scroll-mb-(--bottom-navigation-height,0px)" ref={endRef} />
     </div>
   ) : (
     <p className="text-muted text-sm">Messages are only between Ryan and Katie.</p>
