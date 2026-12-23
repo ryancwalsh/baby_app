@@ -7,6 +7,7 @@ import { type TrackingLog } from '@/app/actions/tracking';
 import { type DayTotals, getDayTotals } from '@/components/day-totals';
 import { TILE_COLORS } from '@/components/tile-styles';
 import { formatClockTime, formatDate, formatDayLabel, formatDuration, startOfDay } from '@/components/tracking-format';
+import { listWakePeriods } from '@/components/wake-periods';
 import { type BottleTimeBasis, getBottleTime, useBottleTime } from '@/hooks/use-bottle-time';
 import { useClockFormat } from '@/hooks/use-clock-format';
 import { useDateFormat } from '@/hooks/use-date-format';
@@ -17,6 +18,10 @@ import { DAY_CALENDAR_HREF, TRACKING_REPORTS_HREF } from '@/hooks/use-tracking-v
 import { toDiaperKindLabel } from '@/storage/tracking-types';
 
 type ListEvent = {
+  /**
+   * How long he had been awake before this sleep, or empty when that is not known or this is not a sleep.
+   */
+  awake: string;
   colorClassName: string;
   details: string;
   href: string;
@@ -37,11 +42,13 @@ type ListDay = {
  */
 function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeBasis: BottleTimeBasis): ListDay[] {
   const events: ListEvent[] = [];
+  const awakeBySleepId = new Map(listWakePeriods(log.sleeps, now).map((period) => [period.nextSleepId, `(awake ${formatDuration(period.end - period.start)})`]));
 
   for (const sleep of log.sleeps) {
     const start = new Date(sleep.startedAt).getTime();
     const end = sleep.endedAt === null ? null : new Date(sleep.endedAt).getTime();
     events.push({
+      awake: awakeBySleepId.get(sleep.id) ?? '',
       colorClassName: TILE_COLORS.sleep.label,
       details: end === null ? 'still sleeping' : `until ${formatClockTime(end, is24Hour)}, ${formatDuration(end - start)}`,
       href: `/track/sleep?id=${sleep.id}`,
@@ -66,6 +73,7 @@ function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeB
 
     const details = [bottle.drankMilliliters === null ? '' : `drank ${bottle.drankMilliliters} ml`, otherTime];
     events.push({
+      awake: '',
       colorClassName: TILE_COLORS.bottle.label,
       details: details.filter((detail) => detail !== '').join(', '),
       href: `/track/bottle?id=${bottle.id}`,
@@ -78,6 +86,7 @@ function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeB
 
   for (const diaper of log.diapers) {
     events.push({
+      awake: '',
       colorClassName: TILE_COLORS.diaper.label,
       details: toDiaperKindLabel(diaper.kind),
       href: `/track/diaper?id=${diaper.id}`,
@@ -90,6 +99,7 @@ function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeB
 
   for (const medicine of log.medicines) {
     events.push({
+      awake: '',
       colorClassName: TILE_COLORS.medicine.label,
       details: `${medicine.name} ${medicine.amountMilliliters} ml`,
       href: `/track/medicine?id=${medicine.id}`,
@@ -165,6 +175,15 @@ export function TrackingList({ secretHash }: { readonly secretHash: string }) {
                           <span className={`font-semibold ${event.colorClassName}`}>{event.label}</span>
                           {event.details !== '' && <span className="text-foreground/70"> {event.details}</span>}
                         </span>
+                        {event.awake !== '' && (
+                          <span className="text-faint text-sm">
+                            {/* The label again, unseen, so that this lines up with the details above whatever the font. */}
+                            <span aria-hidden className="invisible font-semibold">
+                              {event.label}
+                            </span>{' '}
+                            {event.awake}
+                          </span>
+                        )}
                         {event.note !== '' && <span className="text-faint text-sm whitespace-pre-wrap break-words italic">{event.note}</span>}
                       </span>
                     </Link>

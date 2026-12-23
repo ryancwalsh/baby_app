@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
-
 import { type TrackingLog } from '@/app/actions/tracking';
+import { DayTimelineLane, type TimelineMark, type WakeMark } from '@/components/day-timeline-lane';
 import { TILE_COLORS } from '@/components/tile-styles';
 import { formatClockTime, formatDate, formatDuration, startOfNextDay } from '@/components/tracking-format';
+import { listWakePeriods } from '@/components/wake-periods';
 import { HOURS_PER_DAY } from '@/constants/time';
 import { type BottleTimeBasis, getBottleTime } from '@/hooks/use-bottle-time';
 import { toDiaperKindLabel } from '@/storage/tracking-types';
@@ -23,20 +23,17 @@ const SLEEP_MINIMUM_HEIGHT_PIXELS = 16;
  */
 const SLEEP_TEXT_MINIMUM_HEIGHT_PIXELS = 48;
 
-type TimelineMark = {
-  height: number;
-  href: string;
-  key: string;
-  label: string;
-  text: string;
-  top: number;
-};
+/**
+ * A wake period shorter than this, about a quarter of an hour, has no room for its one line of text.
+ */
+const WAKE_TEXT_MINIMUM_HEIGHT_PIXELS = 16;
 
 type Timeline = {
   bottles: TimelineMark[];
   diapers: TimelineMark[];
   medicines: TimelineMark[];
   sleeps: TimelineMark[];
+  wakes: WakeMark[];
 };
 
 function formatHour(time: number, is24Hour: boolean): string {
@@ -62,7 +59,7 @@ function buildTimeline(log: TrackingLog, dayStart: number, now: number, is24Hour
     return `/track/${kind}?id=${id}&from=day&date=${date}`;
   }
 
-  const timeline: Timeline = { bottles: [], diapers: [], medicines: [], sleeps: [] };
+  const timeline: Timeline = { bottles: [], diapers: [], medicines: [], sleeps: [], wakes: [] };
 
   for (const sleep of log.sleeps) {
     const start = new Date(sleep.startedAt).getTime();
@@ -77,6 +74,19 @@ function buildTimeline(log: TrackingLog, dayStart: number, now: number, is24Hour
         key: `sleep-${sleep.id}`,
         label: `Sleep ${text}`,
         text: height >= SLEEP_TEXT_MINIMUM_HEIGHT_PIXELS ? text : '',
+        top,
+      });
+    }
+  }
+
+  for (const { end, start } of listWakePeriods(log.sleeps, now)) {
+    if (start < dayEnd && end > dayStart) {
+      const top = toPixels(Math.max(start, dayStart));
+      const height = toPixels(Math.min(end, dayEnd)) - top;
+      timeline.wakes.push({
+        height,
+        key: `wake-${start}`,
+        text: height >= WAKE_TEXT_MINIMUM_HEIGHT_PIXELS ? `(awake ${formatDuration(end - start)})` : '',
         top,
       });
     }
@@ -128,24 +138,6 @@ function buildTimeline(log: TrackingLog, dayStart: number, now: number, is24Hour
   return timeline;
 }
 
-function Lane({ className, linkClassName, marks }: { readonly className: string; readonly linkClassName: string; readonly marks: TimelineMark[] }) {
-  return (
-    <div className={`relative ${className}`}>
-      {marks.map((mark) => (
-        <Link
-          aria-label={mark.label}
-          className={`absolute inset-x-0.5 overflow-hidden rounded-md px-1.5 text-sm leading-7 ${linkClassName}`}
-          href={mark.href}
-          key={mark.key}
-          style={{ height: mark.height, top: mark.top }}
-        >
-          {mark.text}
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 /**
  * The day from midnight at the top to midnight at the bottom. Every block and mark opens that entry's form, which comes back to this day when it is done.
  */
@@ -193,15 +185,20 @@ export function DayTimeline({
       )}
       {/* Each kind has its own lane, so a bottle given during a sleep, or a diaper changed at the same time as a bottle, never covers the other. */}
       <div className="w-15 shrink-0" />
-      <Lane className="flex-1" linkClassName={`border ${TILE_COLORS.sleep.border} ${TILE_COLORS.sleep.surface} ${TILE_COLORS.sleep.label}`} marks={timeline.sleeps} />
+      <DayTimelineLane
+        className="flex-1"
+        linkClassName={`border ${TILE_COLORS.sleep.border} ${TILE_COLORS.sleep.surface} ${TILE_COLORS.sleep.label}`}
+        marks={timeline.sleeps}
+        wakes={timeline.wakes}
+      />
       {/* A bottle carries its amount, so it is tinted like a sleep rather than filled, with text a shade darker than the bottle label in light mode to hold 4.5:1 on the tint: dark text on a filled orange fell under 3:1 in dark mode. The diaper and medicine marks have no text, and their fills keep at least 3:1 against the page, the WCAG minimum for a graphic. */}
-      <Lane
+      <DayTimelineLane
         className="w-20 shrink-0"
         linkClassName={`border bg-orange-500/20 font-semibold text-orange-800 dark:text-orange-500 ${TILE_COLORS.bottle.border}`}
         marks={timeline.bottles}
       />
-      <Lane className="w-6 shrink-0" linkClassName="bg-yellow-700 dark:bg-yellow-500/60" marks={timeline.diapers} />
-      <Lane className="w-6 shrink-0" linkClassName="bg-fuchsia-600 dark:bg-fuchsia-500/80" marks={timeline.medicines} />
+      <DayTimelineLane className="w-6 shrink-0" linkClassName="bg-yellow-700 dark:bg-yellow-500/60" marks={timeline.diapers} />
+      <DayTimelineLane className="w-6 shrink-0" linkClassName="bg-fuchsia-600 dark:bg-fuchsia-500/80" marks={timeline.medicines} />
     </div>
   );
 }
