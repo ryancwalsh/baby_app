@@ -14,13 +14,15 @@ function toSleep(id: number, start: string, end: null | string): Sleep {
 describe('listWakePeriods', () => {
   it('finds the gaps between sleeps given newest first, and the one still going on', () => {
     expect(listWakePeriods([toSleep(2, '10:27', '11:00'), toSleep(1, '08:00', '09:00')], at('12:00'))).toEqual([
-      { end: at('10:27'), nextSleepId: 2, start: at('09:00') },
-      { end: at('12:00'), nextSleepId: null, start: at('11:00') },
+      { end: at('10:27'), nextSleepId: 2, previousSleepId: 1, start: at('09:00') },
+      { end: at('12:00'), nextSleepId: null, previousSleepId: 2, start: at('11:00') },
     ]);
   });
 
   it('is not awake now while a sleep is running', () => {
-    expect(listWakePeriods([toSleep(2, '10:00', null), toSleep(1, '08:00', '09:00')], at('12:00'))).toEqual([{ end: at('10:00'), nextSleepId: 2, start: at('09:00') }]);
+    expect(listWakePeriods([toSleep(2, '10:00', null), toSleep(1, '08:00', '09:00')], at('12:00'))).toEqual([
+      { end: at('10:00'), nextSleepId: 2, previousSleepId: 1, start: at('09:00') },
+    ]);
   });
 
   it('has no gap between sleeps that touch or overlap', () => {

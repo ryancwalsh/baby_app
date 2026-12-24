@@ -19,7 +19,7 @@ import { toDiaperKindLabel } from '@/storage/tracking-types';
 
 type ListEvent = {
   /**
-   * How long he had been awake before this sleep, or empty when that is not known or this is not a sleep.
+   * How long he was awake after this sleep, up to the next one or up to now, or empty when he has not woken from it or this is not a sleep.
    */
   awake: string;
   colorClassName: string;
@@ -42,7 +42,7 @@ type ListDay = {
  */
 function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeBasis: BottleTimeBasis): ListDay[] {
   const events: ListEvent[] = [];
-  const awakeBySleepId = new Map(listWakePeriods(log.sleeps, now).map((period) => [period.nextSleepId, `(awake ${formatDuration(period.end - period.start)})`]));
+  const awakeBySleepId = new Map(listWakePeriods(log.sleeps, now).map((period) => [period.previousSleepId, `(awake ${formatDuration(period.end - period.start)})`]));
 
   for (const sleep of log.sleeps) {
     const start = new Date(sleep.startedAt).getTime();
@@ -50,7 +50,7 @@ function buildDays(log: TrackingLog, now: number, is24Hour: boolean, bottleTimeB
     events.push({
       awake: awakeBySleepId.get(sleep.id) ?? '',
       colorClassName: TILE_COLORS.sleep.label,
-      details: end === null ? 'still sleeping' : `until ${formatClockTime(end, is24Hour)}, ${formatDuration(end - start)}`,
+      details: end === null ? 'still sleeping' : `${formatDuration(end - start)}, woke ${formatClockTime(end, is24Hour)}`,
       href: `/track/sleep?id=${sleep.id}`,
       key: `sleep-${sleep.id}`,
       label: 'Sleep',
@@ -168,6 +168,19 @@ export function TrackingList({ secretHash }: { readonly secretHash: string }) {
               <ul className="flex flex-col">
                 {day.events.map((event) => (
                   <li key={event.key}>
+                    {/* The newest entry is at the top, so the time awake after a sleep goes above it. */}
+                    {event.awake !== '' && (
+                      <div className="flex gap-3 pt-2 text-sm">
+                        <span className="w-16 shrink-0" />
+                        <span className="text-faint">
+                          {/* The label again, unseen, so that this lines up with the details below whatever the font. */}
+                          <span aria-hidden className="invisible font-semibold">
+                            {event.label}
+                          </span>{' '}
+                          {event.awake}
+                        </span>
+                      </div>
+                    )}
                     <Link className="flex gap-3 py-2" href={event.href}>
                       <span className="text-muted w-16 shrink-0 text-sm tabular-nums">{formatClockTime(event.time, is24Hour)}</span>
                       <span className="flex min-w-0 flex-col">
@@ -175,15 +188,6 @@ export function TrackingList({ secretHash }: { readonly secretHash: string }) {
                           <span className={`font-semibold ${event.colorClassName}`}>{event.label}</span>
                           {event.details !== '' && <span className="text-foreground/70"> {event.details}</span>}
                         </span>
-                        {event.awake !== '' && (
-                          <span className="text-faint text-sm">
-                            {/* The label again, unseen, so that this lines up with the details above whatever the font. */}
-                            <span aria-hidden className="invisible font-semibold">
-                              {event.label}
-                            </span>{' '}
-                            {event.awake}
-                          </span>
-                        )}
                         {event.note !== '' && <span className="text-faint text-sm whitespace-pre-wrap break-words italic">{event.note}</span>}
                       </span>
                     </Link>

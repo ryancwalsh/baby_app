@@ -7,12 +7,13 @@ import { deleteSleepAction, endSleepNowAction, getTrackingSummaryAction, startSl
 import { BottleTile } from '@/components/bottle-tile';
 import { DeleteSleepButton } from '@/components/delete-sleep-button';
 import { MedicineTile } from '@/components/medicine-tile';
-import { SleepPredictionTable } from '@/components/sleep-prediction-table';
+import { NextTime } from '@/components/next-time';
 import { predictNextSleeps } from '@/components/sleep-predictions';
 import { StopwatchTile } from '@/components/stopwatch-tile';
 import { TileNote } from '@/components/tile-note';
 import { TILE_BUTTON_CLASS_NAME, TILE_COLORS } from '@/components/tile-styles';
 import { formatAgo, formatDuration, formatRunningDuration } from '@/components/tracking-format';
+import { useClockFormat } from '@/hooks/use-clock-format';
 import { useNow } from '@/hooks/use-now';
 import { useTileTextSize } from '@/hooks/use-text-size';
 import { type TrackTile, useTrackTileOrder } from '@/hooks/use-track-tile-order';
@@ -34,7 +35,8 @@ function SleepTile({
   const active = summary.recentSleeps.find((sleep) => sleep.endedAt === null);
   const latest = summary.recentSleeps.find((sleep) => sleep.endedAt !== null);
   const [mostRecent] = summary.recentSleeps;
-  const predictions = predictNextSleeps(summary.recentSleeps, summary.settings, now);
+  const { is24Hour } = useClockFormat();
+  const nextSleep = predictNextSleeps(summary.recentSleeps, summary.settings, now).find((prediction) => prediction.napCount === 2);
   const colors = TILE_COLORS.sleep;
 
   function run(action: (hash: string) => Promise<{ error: null | string }>) {
@@ -48,7 +50,10 @@ function SleepTile({
   return (
     <div className={`flex flex-col gap-3 rounded-2xl border p-4 ${colors.border} ${colors.surface}`}>
       <Link className="flex flex-col gap-1" href="/track/sleep">
-        <span className={`text-lg font-semibold ${colors.label}`}>Sleep</span>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className={`text-lg font-semibold ${colors.label}`}>Sleep</span>
+          {nextSleep !== undefined && <NextTime is24Hour={is24Hour} now={now} time={nextSleep.time} />}
+        </span>
         {active !== undefined && <span className="tabular-nums text-base">Sleeping {formatRunningDuration(now - new Date(active.startedAt).getTime())}</span>}
         {latest !== undefined && latest.endedAt !== null && (
           <span className="text-foreground/70 tabular-nums text-base">
@@ -56,7 +61,6 @@ function SleepTile({
           </span>
         )}
         {latest !== undefined && <TileNote note={latest.note} />}
-        <SleepPredictionTable now={now} predictions={predictions} />
         {active === undefined && latest === undefined && <span className="text-faint text-base">No sleeps yet.</span>}
       </Link>
       <div className="flex flex-wrap items-center gap-2">

@@ -336,7 +336,7 @@ in `.env.production.local`.
   tiles (dragged in Settings), the text size on the
   tiles, on the add and edit pages, in the tracking list, and in the day calendar, which view the notepad button opens (whichever was last open), whether a
   bottle is placed in the log at "touched lips" (the default) or "prepared",
-  and the minutes between bottles behind the bottle tile's "Next" are per
+  and the minutes between bottles (which nothing shows at the moment) are per
   phone, in local storage (`components/phone-settings.tsx`), and so are the minutes after touched lips (or prepared, when touched lips is empty, which Resume then fills in with the prepared time) before the bottle tile offers Resume, which `TAPO_DEVICES` switches the Switches tab shows (all of them unless turned off), and any extra space under the tabs. The tabs sit above the iPhone home indicator through `env(safe-area-inset-bottom)`, which iOS reports as zero unless the viewport is `viewport-fit=cover`. The text sizes are
   a CSS `zoom` on the whole area, so everything in it grows together. The prediction method and wake windows are
   shared, in the `settings` table.
@@ -354,7 +354,7 @@ in `.env.production.local`.
   when the content changes, so a browser that has opened the dev server before
   can show stale styles. Unregister the worker in that browser rather than
   hunting for a Tailwind bug.
-- Next-sleep predictions are in `components/sleep-predictions.ts`: last wake +
+- Next-sleep predictions, of which the sleep tile shows only the 2-nap day's, are in `components/sleep-predictions.ts`: last wake +
   the wake window for however many naps there have been today. A nap is a sleep
   that starts between 07:00 and 19:00 and lasts under 4 hours; everything else
   is night, which is broken up by feeds and logged as several sleeps.
