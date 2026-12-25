@@ -65,6 +65,15 @@ describe('messages', () => {
     expect((await getOnlyMessage()).body).toBe('Bottle at one');
   });
 
+  it('makes an edited message unread again', async () => {
+    const message = await getOnlyMessage();
+    await markMessagesRead(katie.id);
+    expect(await listUnreadMessages(katie.id)).toHaveLength(0);
+
+    await editMessage(ryan.id, message.id, 'Bottle at one');
+    expect((await listUnreadMessages(katie.id)).map((unread) => unread.body)).toEqual(['Bottle at one']);
+  });
+
   it('refuses to edit a message down to nothing', async () => {
     const message = await getOnlyMessage();
 

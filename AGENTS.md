@@ -253,7 +253,7 @@ self-declared: the shared password is the only thing actually checked, so
 the `messages` table) go between the two parents only. Unread ones drop down
 over every page in a drawer that takes every tap until each is checked off
 (marked read one at a time) or the messages page is opened, which marks them
-all read. A parent can edit or delete the messages they sent. A message is
+all read. A parent can edit or delete the messages they sent, and an edited one becomes unread again. A message is
 deleted 48 hours after it was read, and never while unread, by whichever phone next asks for
 messages (`storage/messages.ts`), so there is no cron job. The drawer sits under the `z-50` full-screen modes, so a phone left
 as the webcam camera stays black. The settings tab is always last in the bottom

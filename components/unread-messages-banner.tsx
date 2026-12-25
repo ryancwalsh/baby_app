@@ -48,7 +48,14 @@ export function UnreadMessagesBanner() {
   const refresh = useCallback(async () => {
     if (secretHash !== null && secretHash !== undefined && userId !== null) {
       try {
-        setUnreadMessages(await listUnreadMessagesAction(secretHash, userId));
+        const messages = await listUnreadMessagesAction(secretHash, userId);
+        setUnreadMessages(messages);
+        /**
+         * Once the server agrees a message is read, forget it was dismissed here, because editing it makes the same message unread again.
+         */
+        const keepUnread = (ids: number[]) => ids.filter((id) => messages.some((message) => message.id === id));
+        setDismissingIds(keepUnread);
+        setDismissedIds(keepUnread);
       } catch {
         /**
          * A list that cannot be fetched keeps the last one; the next poll tries again.
@@ -85,13 +92,21 @@ export function UnreadMessagesBanner() {
   async function dismiss(messageId: number) {
     if (secretHash !== null && secretHash !== undefined && userId !== null) {
       setDismissingIds((current) => [...current, messageId]);
-      setTimeout(() => setDismissedIds((current) => [...current, messageId]), DISMISS_MILLISECONDS);
+      const slideAway = new Promise<void>((resolve) => {
+        setTimeout(() => {
+          setDismissedIds((current) => [...current, messageId]);
+          resolve();
+        }, DISMISS_MILLISECONDS);
+      });
       try {
         await markMessageReadAction(secretHash, userId, messageId);
+        await slideAway;
+        await refresh();
       } catch {
         /**
          * Not recorded, so it comes back rather than being lost.
          */
+        await slideAway;
         setDismissingIds((current) => current.filter((id) => id !== messageId));
         setDismissedIds((current) => current.filter((id) => id !== messageId));
       }

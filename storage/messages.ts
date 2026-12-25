@@ -106,14 +106,14 @@ export async function sendMessage(sender: User, body: string): Promise<{ error: 
 }
 
 /**
- * Only a message this person sent. Whether it was read is left as it was.
+ * Only a message this person sent. An edited message is unread again, so the other parent sees the new text.
  */
 export async function editMessage(userId: number, messageId: number, body: string): Promise<{ error: null | string }> {
   const trimmed = body.trim();
   let error = findBodyError(trimmed);
 
   if (error === null) {
-    const result = await query('UPDATE messages SET body = ? WHERE id = ? AND sender_user_id = ?', [trimmed, messageId, userId]);
+    const result = await query('UPDATE messages SET body = ?, read_at = NULL WHERE id = ? AND sender_user_id = ?', [trimmed, messageId, userId]);
     if (result.rowsAffected === 0) {
       error = 'That message is no longer there.';
     }
