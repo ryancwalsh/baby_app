@@ -176,11 +176,27 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
 
   return (
     <div className="flex flex-col gap-3">
-      {/* One line that never wraps: the status takes whatever room is left and is cut short rather than pushing the buttons onto a second line, so "Saved just now" and "Saved" leave the page where it was. */}
-      <div className="text-muted flex items-center gap-3 text-sm">
-        <span className="min-w-0 flex-1 truncate">
-          <SaveStatusText savedAt={savedAt} status={status} />
-        </span>
+      <div className="flex items-center justify-between gap-3">
+        <div aria-label="View" className="border-foreground/15 flex overflow-hidden rounded-lg border" role="group">
+          {VIEW_MODES.map((mode) => (
+            <button
+              aria-pressed={viewMode === mode.value}
+              className="min-h-9 px-3 text-sm font-medium aria-pressed:bg-accent/15 aria-pressed:text-accent"
+              key={mode.value}
+              onClick={() => {
+                changeViewMode(mode.value);
+              }}
+              type="button"
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
+        <NotesHistory onRestore={restore} secretHash={secretHash} />
+      </div>
+      {/* The status has a row to itself, so every message fits in full, and the row is always tall enough for two lines or the button, so a change of status leaves the page where it was. */}
+      <div className="text-muted flex min-h-10 items-center justify-between gap-3 text-sm">
+        <SaveStatusText savedAt={savedAt} status={status} />
         {status === 'failed' && (
           <button
             className={`${NOTES_BUTTON_CLASS_NAME} shrink-0`}
@@ -192,24 +208,6 @@ function NotesEditor({ initialNotes, secretHash }: { readonly initialNotes: Note
             Try again
           </button>
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          <div aria-label="View" className="border-foreground/15 flex overflow-hidden rounded-lg border" role="group">
-            {VIEW_MODES.map((mode) => (
-              <button
-                aria-pressed={viewMode === mode.value}
-                className="min-h-9 px-3 text-sm font-medium aria-pressed:bg-accent/15 aria-pressed:text-accent"
-                key={mode.value}
-                onClick={() => {
-                  changeViewMode(mode.value);
-                }}
-                type="button"
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-          <NotesHistory onRestore={restore} secretHash={secretHash} />
-        </div>
       </div>
       {status === 'conflict' && (
         <p className="rounded-lg border border-accent/40 p-3 text-sm text-accent" role="alert">
