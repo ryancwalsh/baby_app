@@ -15,6 +15,8 @@ export type Message = {
 
 export const MAXIMUM_MESSAGE_LENGTH = 4_000;
 
+const LIFETIME_AFTER_READ_MILLISECONDS = 48 * 60 * 60 * 1_000;
+
 /**
  * Messages go between the parents only, so the recipient is always the other parent.
  */
@@ -38,9 +40,17 @@ function toMessage(row: Record<string, unknown>): Message {
 }
 
 /**
+ * Messages last 48 hours after they are read, and an unread one is kept, since its null `read_at` never matches. There is no cron job: both lists below call this first, and every open phone asks for one of them every 30 seconds.
+ */
+async function deleteOldMessages() {
+  await query('DELETE FROM messages WHERE read_at <= ?', [new Date(Date.now() - LIFETIME_AFTER_READ_MILLISECONDS).toISOString()]);
+}
+
+/**
  * Every message between the parents, oldest first, like a conversation.
  */
 export async function listMessages(): Promise<Message[]> {
+  await deleteOldMessages();
   const result = await query(
     `SELECT ${MESSAGE_COLUMNS}
     FROM messages JOIN users ON users.id = messages.sender_user_id
@@ -54,6 +64,7 @@ export async function listMessages(): Promise<Message[]> {
  * The messages sent to this person that they have not read yet, oldest first.
  */
 export async function listUnreadMessages(userId: number): Promise<Message[]> {
+  await deleteOldMessages();
   const result = await query(
     `SELECT ${MESSAGE_COLUMNS}
     FROM messages JOIN users ON users.id = messages.sender_user_id
@@ -65,22 +76,57 @@ export async function listUnreadMessages(userId: number): Promise<Message[]> {
   return result.rows.map(toMessage);
 }
 
+/**
+ * What is wrong with the text of a message, already trimmed, or null when it can be stored.
+ */
+function findBodyError(body: string): null | string {
+  let error: null | string = null;
+
+  if (body === '') {
+    error = 'Write a message first.';
+  } else if (body.length > MAXIMUM_MESSAGE_LENGTH) {
+    error = `Keep it under ${MAXIMUM_MESSAGE_LENGTH} characters.`;
+  }
+
+  return error;
+}
+
 export async function sendMessage(sender: User, body: string): Promise<{ error: null | string }> {
   const trimmed = body.trim();
   const recipient = sender.role === 'parent' ? await getOtherParent(sender) : null;
-  let error: null | string = null;
+  let error = findBodyError(trimmed);
 
   if (recipient === null) {
     error = 'Messages are only between Ryan and Katie.';
-  } else if (trimmed === '') {
-    error = 'Write a message first.';
-  } else if (trimmed.length > MAXIMUM_MESSAGE_LENGTH) {
-    error = `Keep it under ${MAXIMUM_MESSAGE_LENGTH} characters.`;
-  } else {
+  } else if (error === null) {
     await query('INSERT INTO messages (sender_user_id, recipient_user_id, body, created_at) VALUES (?, ?, ?, ?)', [sender.id, recipient.id, trimmed, new Date().toISOString()]);
   }
 
   return { error };
+}
+
+/**
+ * Only a message this person sent. Whether it was read is left as it was.
+ */
+export async function editMessage(userId: number, messageId: number, body: string): Promise<{ error: null | string }> {
+  const trimmed = body.trim();
+  let error = findBodyError(trimmed);
+
+  if (error === null) {
+    const result = await query('UPDATE messages SET body = ? WHERE id = ? AND sender_user_id = ?', [trimmed, messageId, userId]);
+    if (result.rowsAffected === 0) {
+      error = 'That message is no longer there.';
+    }
+  }
+
+  return { error };
+}
+
+/**
+ * Only a message this person sent. One already gone is not an error, since gone is what was asked for.
+ */
+export async function deleteMessage(userId: number, messageId: number) {
+  await query('DELETE FROM messages WHERE id = ? AND sender_user_id = ?', [messageId, userId]);
 }
 
 /**

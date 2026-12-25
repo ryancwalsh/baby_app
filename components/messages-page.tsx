@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readMessagesAction, sendMessageAction } from '@/app/actions/messages';
 import { MessageCard } from '@/components/message-card';
+import { OwnMessage } from '@/components/own-message';
 import { announceMessagesRead } from '@/components/unread-messages-banner';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { type Message } from '@/storage/messages';
@@ -78,13 +79,14 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
 
   return user?.role === 'parent' ? (
     <div className="flex flex-col gap-4">
+      <p className="text-muted text-sm">Messages are deleted 48 hours after they are read.</p>
       {messages === null ? (
         <p className="text-muted text-sm">Loading the messages…</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {messages.map((message) => (
             <li key={message.id}>
-              <MessageCard isOwn={message.senderUserId === user.id} message={message} />
+              {message.senderUserId === user.id ? <OwnMessage message={message} onChanged={reload} secretHash={secretHash} /> : <MessageCard message={message} />}
             </li>
           ))}
           {messages.length === 0 && <p className="text-muted text-sm">No messages yet.</p>}
