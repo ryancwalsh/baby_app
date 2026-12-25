@@ -40,7 +40,7 @@ function toMessage(row: Record<string, unknown>): Message {
 }
 
 /**
- * Messages last 48 hours after they are read, and an unread one is kept, since its null `read_at` never matches. There is no cron job: both lists below call this first, and every open phone asks for one of them every 30 seconds.
+ * Messages last 48 hours after they are read, and an unread one is kept, since its null `read_at` never matches. There is no cron job: both lists below call this first, and every phone with the app on screen asks for one of them every 30 seconds.
  */
 async function deleteOldMessages() {
   await query('DELETE FROM messages WHERE read_at <= ?', [new Date(Date.now() - LIFETIME_AFTER_READ_MILLISECONDS).toISOString()]);

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { readMessagesAction, sendMessageAction } from '@/app/actions/messages';
 import { MessageCard } from '@/components/message-card';
 import { OwnMessage } from '@/components/own-message';
+import { pollWhileVisible } from '@/components/poll-while-visible';
 import { announceMessagesRead } from '@/components/unread-messages-banner';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { type Message } from '@/storage/messages';
@@ -39,12 +40,7 @@ export function MessagesPage({ secretHash }: { readonly secretHash: string }) {
     }
   }, [secretHash, userId]);
 
-  useEffect(() => {
-    reload();
-    const interval = setInterval(reload, REFRESH_MILLISECONDS);
-
-    return () => clearInterval(interval);
-  }, [reload]);
+  useEffect(() => pollWhileVisible(reload, REFRESH_MILLISECONDS), [reload]);
 
   /**
    * The newest message is at the bottom, so the page opens there, once, rather than jumping back down on every refresh.

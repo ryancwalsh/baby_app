@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { listUnreadMessagesAction, markMessageReadAction } from '@/app/actions/messages';
 import { SECRET_HASH_KEY } from '@/components/login-guard';
 import { MessageCard } from '@/components/message-card';
+import { pollWhileVisible } from '@/components/poll-while-visible';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { type Message } from '@/storage/messages';
@@ -21,7 +22,7 @@ const POLL_MILLISECONDS = 30_000;
 const DISMISS_MILLISECONDS = 300;
 
 /**
- * Dispatched by the messages page once it has marked them read, so the banner goes away without waiting for its next poll.
+ * Dispatched by the messages page once it has marked them read, so the banner empties itself without asking the server again.
  */
 const MESSAGES_READ_EVENT = 'baby-app-messages-read';
 
@@ -30,7 +31,7 @@ export function announceMessagesRead() {
 }
 
 /**
- * Over every page while the other parent has written something this person has not opened yet. Checked every 30 seconds, whenever the page changes, and whenever the app comes back to the screen.
+ * Over every page while the other parent has written something this person has not opened yet. Checked every 30 seconds while the app is on screen, whenever the page changes, and whenever the app comes back to the screen. Not checked on the messages page, which fetches the messages itself.
  */
 export function UnreadMessagesBanner() {
   const pathname = usePathname();
@@ -64,30 +65,22 @@ export function UnreadMessagesBanner() {
     }
   }, [secretHash, userId]);
 
-  useEffect(() => {
-    /**
-     * The list is set after an await, once the server has answered, so this is fetching rather than a synchronous cascade.
-     */
-    refresh();
-  }, [pathname, refresh]);
+  /**
+   * Restarted by a change of page, so each new page checks at once.
+   */
+  useEffect(() => (pathname === MESSAGES_HREF ? undefined : pollWhileVisible(refresh, POLL_MILLISECONDS)), [pathname, refresh]);
 
   useEffect(() => {
-    const interval = setInterval(refresh, POLL_MILLISECONDS);
-    function onVisibilityChange() {
-      if (document.visibilityState === 'visible') {
-        refresh();
-      }
+    function onMessagesRead() {
+      setUnreadMessages([]);
+      setDismissingIds([]);
+      setDismissedIds([]);
     }
 
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener(MESSAGES_READ_EVENT, refresh);
+    window.addEventListener(MESSAGES_READ_EVENT, onMessagesRead);
 
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener(MESSAGES_READ_EVENT, refresh);
-    };
-  }, [refresh]);
+    return () => window.removeEventListener(MESSAGES_READ_EVENT, onMessagesRead);
+  }, []);
 
   async function dismiss(messageId: number) {
     if (secretHash !== null && secretHash !== undefined && userId !== null) {

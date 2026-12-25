@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { getThermostatSettingsAction, saveCribRangeAction, type ThermostatSettings } from '@/app/actions/thermostat';
 import { NanitTemperature } from '@/components/nanit-temperature';
+import { pollWhileVisible } from '@/components/poll-while-visible';
 import { formatClockTime } from '@/components/tracking-format';
 import { readThermostat } from '@/components/worker-client';
 import { useClockFormat } from '@/hooks/use-clock-format';
@@ -129,12 +130,11 @@ export function ThermostatPanel({ secretHash }: { readonly secretHash: string })
       loadSettings();
     }
 
-    load();
-    const interval = window.setInterval(load, REFRESH_MILLISECONDS);
+    const stopPolling = pollWhileVisible(load, REFRESH_MILLISECONDS);
 
     return () => {
       isCurrent = false;
-      window.clearInterval(interval);
+      stopPolling();
     };
   }, [secretHash]);
 
