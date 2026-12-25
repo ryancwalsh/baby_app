@@ -10,6 +10,7 @@ import { type Sleep, type TrackingSettings } from '@/storage/tracking-types';
 
 const NAP_MAXIMUM_MILLISECONDS = 4 * MILLISECONDS_PER_HOUR;
 const LEARNING_DAYS = 14;
+const NAPS_PER_DAY = 2;
 /**
  * A bedtime that slips past midnight still belongs to the day before.
  */
@@ -19,21 +20,14 @@ const MONTHS_PER_YEAR = 12;
 /**
  * Rough typical wake windows by age, in minutes, starting from the month given. A starting point rather than advice: the fixed method is there for whatever actually suits him.
  */
-const WAKE_WINDOWS_BY_AGE: Array<{ fromMonth: number; threeNap: number[]; twoNap: number[] }> = [
-  { fromMonth: 0, threeNap: [60, 75, 75, 90], twoNap: [75, 90, 105] },
-  { fromMonth: 4, threeNap: [105, 120, 120, 135], twoNap: [120, 135, 150] },
-  { fromMonth: 6, threeNap: [120, 135, 150, 150], twoNap: [135, 150, 165] },
-  { fromMonth: 8, threeNap: [135, 150, 165, 180], twoNap: [150, 180, 195] },
-  { fromMonth: 11, threeNap: [150, 165, 180, 180], twoNap: [180, 195, 225] },
-  { fromMonth: 15, threeNap: [150, 165, 180, 180], twoNap: [180, 210, 240] },
+const WAKE_WINDOWS_BY_AGE: Array<{ fromMonth: number; windows: number[] }> = [
+  { fromMonth: 0, windows: [75, 90, 105] },
+  { fromMonth: 4, windows: [120, 135, 150] },
+  { fromMonth: 6, windows: [135, 150, 165] },
+  { fromMonth: 8, windows: [150, 180, 195] },
+  { fromMonth: 11, windows: [180, 195, 225] },
+  { fromMonth: 15, windows: [180, 210, 240] },
 ];
-
-export type NapCount = 2 | 3;
-
-export type SleepPrediction = {
-  napCount: NapCount;
-  time: number;
-};
 
 type CompletedSleep = { end: number; start: number };
 
@@ -75,13 +69,13 @@ function getAgeInMonths(birthDate: string, now: number): number {
   return months;
 }
 
-function getAgeWindows(birthDate: null | string, napCount: NapCount, now: number): null | number[] {
+function getAgeWindows(birthDate: null | string, now: number): null | number[] {
   let windows: null | number[] = null;
   if (birthDate !== null) {
     const months = getAgeInMonths(birthDate, now);
     for (const row of WAKE_WINDOWS_BY_AGE) {
       if (months >= row.fromMonth) {
-        windows = napCount === 2 ? row.twoNap : row.threeNap;
+        windows = row.windows;
       }
     }
   }
@@ -99,9 +93,9 @@ function median(values: number[]): number {
 }
 
 /**
- * The median of each wake window over the past two weeks, from the days that had exactly this many naps. A window never seen falls back to the fixed one.
+ * The median of each wake window over the past two weeks, from the days that had exactly 2 naps. A window never seen falls back to the fixed one.
  */
-function getLearnedWindows(sleeps: CompletedSleep[], napCount: NapCount, fallback: number[], now: number, settings: TrackingSettings): number[] {
+function getLearnedWindows(sleeps: CompletedSleep[], fallback: number[], now: number, settings: TrackingSettings): number[] {
   const isNapSleep = (sleep: CompletedSleep) => isNap(sleep.start, sleep.end, settings);
   const samples: number[][] = fallback.map(() => []);
   const today = startOfDay(now);
@@ -116,7 +110,7 @@ function getLearnedWindows(sleeps: CompletedSleep[], napCount: NapCount, fallbac
     const firstNap = naps[0];
     const lastNap = naps.at(-1);
 
-    if (naps.length === napCount && firstNap !== undefined && lastNap !== undefined) {
+    if (naps.length === NAPS_PER_DAY && firstNap !== undefined && lastNap !== undefined) {
       const morning = sleeps.findLast((sleep) => !isNapSleep(sleep) && sleep.end >= dayStart && sleep.end <= firstNap.start);
       const bedtime = sleeps.find((sleep) => !isNapSleep(sleep) && sleep.start >= lastNap.end && sleep.start < dayEnd + LATEST_BEDTIME_AFTER_MIDNIGHT_MILLISECONDS);
       /**
@@ -141,23 +135,23 @@ function getLearnedWindows(sleeps: CompletedSleep[], napCount: NapCount, fallbac
   });
 }
 
-function getWindows(settings: TrackingSettings, sleeps: CompletedSleep[], napCount: NapCount, now: number): number[] {
-  const fixed = napCount === 2 ? settings.twoNapWakeWindowMinutes : settings.threeNapWakeWindowMinutes;
+function getWindows(settings: TrackingSettings, sleeps: CompletedSleep[], now: number): number[] {
+  const fixed = settings.twoNapWakeWindowMinutes;
   let windows = fixed;
   if (settings.predictionMethod === 'learned') {
-    windows = getLearnedWindows(sleeps, napCount, fixed, now, settings);
+    windows = getLearnedWindows(sleeps, fixed, now, settings);
   } else if (settings.predictionMethod === 'age') {
-    windows = getAgeWindows(settings.birthDate, napCount, now) ?? fixed;
+    windows = getAgeWindows(settings.birthDate, now) ?? fixed;
   }
 
   return windows;
 }
 
 /**
- * One prediction for a 2-nap day and one for a 3-nap day, or none while he is asleep or before any sleep has been logged.
+ * When he should next sleep on a 2-nap day, or null while he is asleep or before any sleep has been logged.
  */
-export function predictNextSleeps(sleeps: Sleep[], settings: TrackingSettings, now: number): SleepPrediction[] {
-  const predictions: SleepPrediction[] = [];
+export function predictNextSleep(sleeps: Sleep[], settings: TrackingSettings, now: number): null | number {
+  let prediction: null | number = null;
   const isSleeping = sleeps.some((sleep) => sleep.endedAt === null);
   const completed = toCompleted(sleeps);
   const lastSleep = completed.at(-1);
@@ -169,20 +163,12 @@ export function predictNextSleeps(sleeps: Sleep[], settings: TrackingSettings, n
      */
     const isNapSleep = (sleep: CompletedSleep) => isNap(sleep.start, sleep.end, settings);
     const napsSoFar = isNapSleep(lastSleep) ? completed.filter((sleep) => isNapSleep(sleep) && sleep.start >= today && sleep.end <= lastSleep.end).length : 0;
-    const napCounts: NapCount[] = [2, 3];
-
-    for (const napCount of napCounts) {
-      const windows = getWindows(settings, completed, napCount, now);
-      const index = Math.min(napsSoFar, windows.length - 1);
-      const minutes = windows[index];
-      if (minutes !== undefined) {
-        predictions.push({
-          napCount,
-          time: lastSleep.end + minutes * MILLISECONDS_PER_MINUTE,
-        });
-      }
+    const windows = getWindows(settings, completed, now);
+    const minutes = windows[Math.min(napsSoFar, windows.length - 1)];
+    if (minutes !== undefined) {
+      prediction = lastSleep.end + minutes * MILLISECONDS_PER_MINUTE;
     }
   }
 
-  return predictions;
+  return prediction;
 }

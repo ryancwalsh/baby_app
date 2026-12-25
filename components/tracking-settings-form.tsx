@@ -67,7 +67,6 @@ export function TrackingSettingsForm({ secretHash }: { readonly secretHash: stri
   const [method, setMethod] = useState<PredictionMethod>('fixed');
   const [birthDate, setBirthDate] = useState('');
   const [twoNap, setTwoNap] = useState<string[]>([]);
-  const [threeNap, setThreeNap] = useState<string[]>([]);
   const [dayStartsAt, setDayStartsAt] = useState(DEFAULT_DAY_STARTS_AT);
   const [dayEndsAt, setDayEndsAt] = useState(DEFAULT_DAY_ENDS_AT);
   const [dayTotalsFrom, setDayTotalsFrom] = useState<DayTotalsFrom>('midnight');
@@ -81,7 +80,6 @@ export function TrackingSettingsForm({ secretHash }: { readonly secretHash: stri
       setMethod(settings.predictionMethod);
       setBirthDate(settings.birthDate ?? '');
       setTwoNap(settings.twoNapWakeWindowMinutes.map(String));
-      setThreeNap(settings.threeNapWakeWindowMinutes.map(String));
       setDayStartsAt(settings.dayStartsAt);
       setDayEndsAt(settings.dayEndsAt);
       setDayTotalsFrom(settings.dayTotalsFrom);
@@ -98,7 +96,6 @@ export function TrackingSettingsForm({ secretHash }: { readonly secretHash: stri
       dayStartsAt,
       dayTotalsFrom,
       predictionMethod: method,
-      threeNapWakeWindowMinutes: threeNap.map(Number),
       twoNapWakeWindowMinutes: twoNap.map(Number),
     };
     setIsBusy(true);
@@ -200,7 +197,6 @@ export function TrackingSettingsForm({ secretHash }: { readonly secretHash: stri
           </fieldset>
 
           <WindowFields label="2-nap day" onChange={setTwoNap} windows={twoNap} />
-          <WindowFields label="3-nap day" onChange={setThreeNap} windows={threeNap} />
 
           {error !== null && <p className="text-sm text-accent">{error}</p>}
           <button className="border-foreground/15 self-start rounded-lg border px-4 py-2 font-semibold text-accent disabled:opacity-60" disabled={isBusy} type="submit">

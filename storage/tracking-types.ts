@@ -77,7 +77,6 @@ export type TrackingSettings = {
   /**
    * Awake time before each sleep of the day, in minutes: one per nap, then the one before bed.
    */
-  threeNapWakeWindowMinutes: number[];
   twoNapWakeWindowMinutes: number[];
 };
 
@@ -89,7 +88,6 @@ export const DEFAULT_DAY_STARTS_AT = '06:30';
 export const DEFAULT_DAY_ENDS_AT = '18:00';
 
 export const TWO_NAP_WINDOW_COUNT = 3;
-export const THREE_NAP_WINDOW_COUNT = 4;
 
 export type SleepInput = Omit<Sleep, 'id'>;
 export type BottleInput = Omit<Bottle, 'id'>;

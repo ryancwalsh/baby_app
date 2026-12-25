@@ -31,7 +31,6 @@ const LOG: TrackingLog = {
     dayStartsAt: '06:30',
     dayTotalsFrom: 'midnight',
     predictionMethod: 'fixed',
-    threeNapWakeWindowMinutes: [60, 60, 60, 60],
     twoNapWakeWindowMinutes: [60, 60, 60],
   },
   sleeps: [

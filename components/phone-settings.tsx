@@ -3,7 +3,6 @@
 import { ShownSwitches } from '@/components/shown-switches';
 import { TrackTileOrder } from '@/components/track-tile-order';
 import { DATE_FORMATS, formatDate } from '@/components/tracking-format';
-import { useBottleInterval } from '@/hooks/use-bottle-interval';
 import { useBottleResumeDelay } from '@/hooks/use-bottle-resume-delay';
 import { BOTTLE_TIMES, useBottleTime } from '@/hooks/use-bottle-time';
 import { useClockFormat } from '@/hooks/use-clock-format';
@@ -39,7 +38,7 @@ function TextSizeChoice({ legend, onChange, textSize }: { readonly legend: strin
 }
 
 /**
- * The settings that are about whoever is holding the phone rather than about the baby: the theme, the clock and date formats, the order of the Track tiles, the text size on the tiles, on the forms, in the tracking list, and in the day calendar, which switches the Switches tab shows, how much room is left under the tabs, which time places a bottle in the log, and how long after one bottle the next is due. They live in local storage and change the moment they are tapped.
+ * The settings that are about whoever is holding the phone rather than about the baby: the theme, the clock and date formats, the order of the Track tiles, the text size on the tiles, on the forms, in the tracking list, and in the day calendar, which switches the Switches tab shows, how much room is left under the tabs, and which time places a bottle in the log. They live in local storage and change the moment they are tapped.
  */
 export function PhoneSettings({ secretHash }: { readonly secretHash: string }) {
   const { is24Hour, setIs24Hour } = useClockFormat();
@@ -50,7 +49,6 @@ export function PhoneSettings({ secretHash }: { readonly secretHash: string }) {
   const dayCalendarTextSize = useDayCalendarTextSize();
   const { setTheme, theme } = useTheme();
   const { bottleTimeBasis, setBottleTimeBasis } = useBottleTime();
-  const { bottleIntervalMinutes, setBottleIntervalMinutes } = useBottleInterval();
   const { bottleResumeDelayMinutes, setBottleResumeDelayMinutes } = useBottleResumeDelay();
   const { bottomSpace, setBottomSpace } = useNavigationBottomSpace();
 
@@ -181,24 +179,6 @@ export function PhoneSettings({ secretHash }: { readonly secretHash: string }) {
           ))}
         </div>
       </fieldset>
-
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="text-muted">Minutes between bottles on this phone</span>
-        <input
-          className="border-foreground/15 bg-background w-28 rounded-lg border px-3 py-2 text-base tabular-nums"
-          defaultValue={bottleIntervalMinutes}
-          inputMode="numeric"
-          min={1}
-          onChange={(event) => {
-            const minutes = Number(event.target.value);
-            if (Number.isInteger(minutes) && minutes > 0) {
-              setBottleIntervalMinutes(minutes);
-            }
-          }}
-          step={1}
-          type="number"
-        />
-      </label>
 
       <label className="flex flex-col gap-2 text-sm">
         <span className="text-muted">Minutes after touched lips (or prepared, without touched lips) before offering Resume on this phone</span>

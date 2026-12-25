@@ -50,7 +50,6 @@ async function renderTile(bottle: Bottle) {
       dayStartsAt: '06:30',
       dayTotalsFrom: 'midnight',
       predictionMethod: 'fixed',
-      threeNapWakeWindowMinutes: [],
       twoNapWakeWindowMinutes: [],
     },
   });
