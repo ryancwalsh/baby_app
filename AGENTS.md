@@ -81,6 +81,11 @@ A stream ends itself after 280 seconds, inside Vercel's limit, and the phone's
   and an iPhone 12 mini lost the stream silently. The fixes have been run only
   between two Chrome contexts with fake media, not yet on those phones. The
   line of diagnostics at the bottom of the watch screen is there for that.
+- Something to consider sometime, not approved or started:
+  `plan_webcam_efficiency.md` replaces the streams held open all night with
+  short requests, because on Vercel's free plan those streams would use up the
+  month's memory allowance in 9 to 18 nights. It only matters once webcam mode
+  is served from Vercel.
 
 ## Design in the dark
 
