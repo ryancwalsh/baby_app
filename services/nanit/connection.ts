@@ -5,11 +5,20 @@ import { MILLISECONDS_PER_MINUTE } from '@/constants/time';
 import { getAccessToken, getFirstCamera, TOKEN_LIFETIME_MILLISECONDS } from '@/services/nanit/auth';
 import { MINIMUM_BRIGHTNESS } from '@/services/nanit/brightness';
 import { type CameraConnection, connectToCamera, type TemperatureReading } from '@/services/nanit/camera';
+import { waitAtMost } from '@/services/nanit/deadline';
 import { recordDeviceState } from '@/storage/device-state';
 
 const STATE_DIRECTORY = 'secrets';
 const STATE_FILE_PATH = `${STATE_DIRECTORY}/nanit-night-light.json`;
 const RECONNECT_DELAY_MILLISECONDS = 5_000;
+/**
+ * Slower than after a drop, because a camera that is off can stay off for hours, and each attempt also asks Nanit's API for the camera.
+ */
+const RETRY_AFTER_FAILURE_MILLISECONDS = 30_000;
+/**
+ * How long a press or a page waits for a connection before giving up. A press must fail rather than wait: one held until the camera came back would change the light minutes after anybody meant it to.
+ */
+const CONNECTION_WAIT_MILLISECONDS = 10_000;
 /**
  * How often to re-read brightness and temperature. The camera announces on/off
  * the moment it changes but says nothing about brightness, so that one value
@@ -223,6 +232,18 @@ export function getNightLightState(): NightLightState {
   return getShared().state;
 }
 
+/**
+ * Reconnects unprompted: an idle socket is what keeps app-driven changes visible, so it is worth holding even when nobody is pressing anything.
+ */
+function scheduleReconnect(delayMilliseconds: number) {
+  getShared().reconnectTimer ??= setTimeout(() => {
+    getShared().reconnectTimer = null;
+
+    // eslint-disable-next-line promise/prefer-await-to-then -- Fire and forget from a timer; a failed attempt logs itself and schedules the next one.
+    connect().catch(() => {});
+  }, delayMilliseconds);
+}
+
 async function openConnection(): Promise<CameraConnection> {
   /**
    * `proxy.ts` already keeps the cloud away from every Nanit route; this is the backstop, because a socket from the cloud would be a second one against the camera's connection limit.
@@ -231,6 +252,16 @@ async function openConnection(): Promise<CameraConnection> {
     throw new Error('The cloud never connects to the Nanit; only the worker does.');
   }
 
+  try {
+    return await openCameraSocket();
+  } catch (error) {
+    console.error('Could not connect to the Nanit; trying again shortly.', error);
+    scheduleReconnect(RETRY_AFTER_FAILURE_MILLISECONDS);
+    throw error;
+  }
+}
+
+async function openCameraSocket(): Promise<CameraConnection> {
   const shared = getShared();
   const accessToken = await getAccessToken();
   const { cameraUid } = await getFirstCamera(accessToken);
@@ -250,15 +281,7 @@ async function openConnection(): Promise<CameraConnection> {
         shared.recycleTimer = null;
       }
 
-      /**
-       * Reconnect unprompted: an idle socket is what keeps app-driven changes
-       * visible, so it is worth holding even when nobody is pressing anything.
-       */
-      shared.reconnectTimer ??= setTimeout(() => {
-        shared.reconnectTimer = null;
-
-        connect().catch(() => {});
-      }, RECONNECT_DELAY_MILLISECONDS);
+      scheduleReconnect(RECONNECT_DELAY_MILLISECONDS);
     },
     onNightLight: (isOn) => updateState({ isOn }),
     onTemperature: updateTemperature,
@@ -319,7 +342,7 @@ export function subscribeToNightLight(listener: StateListener): () => void {
  */
 export async function syncFromCamera(): Promise<NightLightState> {
   try {
-    const camera = await connect();
+    const camera = await connectWithinWait();
     await camera.sendRequest('GET_SETTINGS', { getSettings: { all: true } });
   } catch {
     /**
@@ -349,8 +372,15 @@ export function connect(): Promise<CameraConnection> {
   return shared.connecting;
 }
 
+/**
+ * `connect`, for a caller somebody is waiting on. The attempt itself carries on after this gives up.
+ */
+function connectWithinWait(): Promise<CameraConnection> {
+  return waitAtMost(connect(), CONNECTION_WAIT_MILLISECONDS, 'Could not reach the camera.');
+}
+
 export async function sendToCamera(type: string, payload: Record<string, unknown>, changes: Partial<NightLightState>): Promise<NightLightState> {
-  const camera = await connect();
+  const camera = await connectWithinWait();
   await camera.sendRequest(type, payload);
   /**
    * The camera acknowledged the write, so the new value is known even if it

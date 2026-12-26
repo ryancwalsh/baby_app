@@ -8,6 +8,10 @@ import { NANIT_PROTO } from '@/services/nanit/protocol';
 
 const REQUEST_TIMEOUT_MILLISECONDS = 10_000;
 /**
+ * `ws` waits forever by default, and everything that needs the camera shares the one attempt in progress, so a handshake nobody answers would hold them all up.
+ */
+const HANDSHAKE_TIMEOUT_MILLISECONDS = 10_000;
+/**
  * Cameras drop a silent socket, so give them traffic well inside that.
  */
 const KEEPALIVE_INTERVAL_MILLISECONDS = 30_000;
@@ -81,7 +85,7 @@ export async function connectToCamera(cameraUid: string, accessToken: string, ha
     /**
      * Unlike the REST API, the websocket wants a "Bearer" prefix.
      */
-    { headers: { Authorization: `Bearer ${accessToken}` } },
+    { handshakeTimeout: HANDSHAKE_TIMEOUT_MILLISECONDS, headers: { Authorization: `Bearer ${accessToken}` } },
   );
 
   const pendingRequests = new Map<number, PendingRequest>();
