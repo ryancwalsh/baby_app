@@ -216,7 +216,16 @@ that one decision. Everything goes through the shared connection.
 
 ## How this is deployed, and why it matters
 
-One **long-lived Node process at home**, exposed with a Cloudflare tunnel. Not
+**Since 2027-01-01 the app is split in two.** `baby.ryancwalsh.com` is served by
+Vercel (`APP_ROLE=cloud`), which deploys every push to `main` by itself and
+works with the laptop off. The laptop is the worker, at
+`baby-worker.ryancwalsh.com` through the Cloudflare tunnel, and holds only what
+Vercel cannot: the Nanit and the ecobee loop. It is still deployed by hand with
+pm2, as below, so a change to the worker needs both. Lullabies are served from
+Blob, and the laptop's `lullabies/` folder is a separate copy. See
+`plan_cloud.md`.
+
+The worker is one **long-lived Node process at home**. Not
 serverless, and the difference is structural rather than cosmetic:
 
 - The token and state files under `secrets/` are read and rewritten at runtime.
